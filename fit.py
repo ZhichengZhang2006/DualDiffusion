@@ -5,6 +5,7 @@ import json
 import math
 import time
 import random
+import fcntl
 
 import numpy as np
 import torch
@@ -47,8 +48,9 @@ def loss_pair(z, y):
 @torch.no_grad()
 def measure(net, ds):
     rows = []
+    device = next(net.parameters()).device
     for batch in ds.split(8):
-        x, y = batch.cuda().float().div_(255).unbind(1)
+        x, y = batch.to(device).float().div_(255).unbind(1)
         z = net(x).clamp(0, 1)
         mse = (z-y).square().mean((1, 2, 3))
         for err, ref, pred in zip(mse.tolist(), y.movedim(1, -1).cpu().numpy(),
@@ -60,7 +62,7 @@ def measure(net, ds):
     return dict(n=len(rows), hw=[256, 256], psnr=p, ssim=s, mse=m)
 
 
-def fit(domain, mode):
+def fit(domain, mode, device='cuda'):
     setup()
     base = ROOT/domain
     out = base/mode
@@ -75,25 +77,45 @@ def fit(domain, mode):
     net = Teacher() if teacher else Student()
     if not start_stage:
         net.load_state_dict(load(base/'student/best.pt')['net'])
-    net = net.cuda().train()
+    gpu = device == 'cuda'
+    if not gpu and start_stage:
+        raise ValueError('CPU handoff is limited to continuation experiments')
+    net = net.to(device).train()
+    if not gpu:
+        net.to(memory_format=torch.channels_last)
     ema = copy.deepcopy(net).eval().requires_grad_(False)
     optim = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=.0001)
     data = load(base/'train.pt')
-    images = data['images'].cuda()
-    feats = data['clip'][:, 0].cuda()
+    images = data['images'].to(device)
+    feats = data['clip'][:, 0].to(device)
     n = len(images)
     # Reserve an independent auxiliary subset before training the initial student.
     perm = torch.randperm(n, generator=torch.Generator().manual_seed(SEED))
-    aux, main = perm[:n//5].cuda(), perm[n//5:].cuda()
+    aux, main = perm[:n//5].to(device), perm[n//5:].to(device)
+    # Continuation arms use the same device-independent draws across restarts.
+    if not start_stage:
+        draws = torch.Generator().manual_seed(SEED)
+        main_ids = torch.randint(len(main), (steps, 4), generator=draws).to(device)
+        aux_ids = torch.randint(len(aux), (steps, 4), generator=draws).to(device)
+        transforms = torch.randint(8, (steps,), generator=draws)
     if not teacher:
         val = load(base/'val.pt')['images']
     distill = not start_stage and mode != 'paired'
+    local = mode in ('local', 'local_clip')
     if distill:
-        cache = load(base/'targets.pt')
+        cache = load(base/('local.pt' if local else 'targets.pt'))
         if not torch.equal(cache['index'], aux.cpu()):
             raise ValueError('Auxiliary order changed')
-        kd, weight = cache[mode]
-        kd, weight = kd.cuda().float(), weight.cuda()
+        if local:
+            kd = cache['target'].to(device).float()
+            mask = cache['mask'].to(device).float()
+            weight = cache['confidence'].to(device)
+            if mode == 'local':
+                weight = torch.full_like(weight, weight[mask.flatten(1).any(1)].mean().item())
+        else:
+            kd, weight = cache[mode]
+            kd, weight = kd.to(device).float(), weight.to(device)
+        del cache
     log = dict(domain=domain, mode=mode, seed=SEED, steps=steps, batch=8, lr=lr,
                params=sum(p.numel() for p in net.parameters()), primary=len(main), auxiliary=len(aux))
     print(log, flush=True)
@@ -105,19 +127,23 @@ def fit(domain, mode):
         ema.load_state_dict(state['ema'])
         optim.load_state_dict(state['opt'])
         first, best = state['step'], state['best']
-        torch.cuda.set_rng_state(state['rng'])
+        if gpu and state['rng'] is not None:
+            torch.cuda.set_rng_state(state['rng'])
         torch.set_rng_state(state['cpu_rng'])
+    print('resume', first, device, flush=True)
+    with open(out/'devices.jsonl', 'a') as fp:
+        fp.write(json.dumps(dict(start=first, device=device, time=time.time()))+'\n')
     begin = time.time()
     for i in range(first+1, steps+1):
         if start_stage:
             idx = main[torch.randint(len(main), (8,), device='cuda')]
         else:
-            j = torch.randint(len(aux), (4,), device='cuda')
-            idx = torch.cat([main[torch.randint(len(main), (4,), device='cuda')], aux[j]])
+            j = aux_ids[i-1]
+            idx = torch.cat([main[main_ids[i-1]], aux[j]])
         batch = images[idx].float()/255.
         if distill:
             target = kd[j]
-        aug = int(torch.randint(8, ()).item())
+        aug = int(torch.randint(8, ()).item()) if start_stage else int(transforms[i-1])
         def transform(v):
             if aug & 1:
                 v = v.flip(-1)
@@ -129,7 +155,7 @@ def fit(domain, mode):
         x, y = transform(batch).unbind(1)
         optim.param_groups[0]['lr'] = lr*(.55+.45*math.cos(math.pi*i/steps))
         optim.zero_grad(set_to_none=True)
-        with torch.autocast('cuda', dtype=torch.bfloat16):
+        with torch.autocast('cuda', dtype=torch.bfloat16, enabled=gpu):
             if teacher:
                 z, diffusion = net(x, y, feats[idx])
                 loss = loss_pair(z, y) + .08*diffusion
@@ -137,21 +163,30 @@ def fit(domain, mode):
                 z = net(x)
                 loss = loss_pair(z, y)
                 if distill:
-                    delta = (z[4:]-transform(target)).abs().mean((1, 2, 3))
+                    distance = (z[4:]-transform(target)).abs()
+                    if local:
+                        cells = F.avg_pool2d(distance.mean(1, keepdim=True), 16, 16)
+                        support = transform(mask[j])
+                        # Normalize over accepted cells only. Images without
+                        # evidence receive exactly zero distillation gradient.
+                        delta = (cells*support).sum((1, 2, 3))/support.sum((1, 2, 3)).clamp_min(1)
+                    else:
+                        delta = distance.mean((1, 2, 3))
                     loss = loss + .25*(delta*weight[j]).mean()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
         optim.step()
         with torch.no_grad():
             torch._foreach_lerp_(list(ema.parameters()), list(net.parameters()), .02)
-        if i == 1 or i % 100 == 0 or i == steps:
-            row = dict(step=i, steps=steps, loss=float(loss), seconds=time.time()-begin)
+        if i == first+1 or i % (100 if gpu else 25) == 0 or i == steps:
+            row = dict(step=i, steps=steps, device=device, loss=float(loss), seconds=time.time()-begin)
             if teacher:
                 row['diffusion'] = float(diffusion)
             print(row, flush=True)
             write(row, out/'progress.json')
-        if i % 500 == 0 or i == steps:
-            if not teacher:
+        handoff = not gpu and (out/'gpu.request').exists() and i < steps
+        if i % 500 == 0 or i == steps or handoff or (not gpu and i % 100 == 0):
+            if not teacher and (i % 500 == 0 or i == steps):
                 values = measure(ema, val)
                 score = values['psnr'] + 60*values['ssim'] - .004*values['mse']
                 print('validation', i, values, flush=True)
@@ -160,8 +195,11 @@ def fit(domain, mode):
                     save(dict(net=ema.state_dict(), step=i), out/'best.pt')
                     write(dict(step=i, **values), out/'validation.json')
             save(dict(net=net.state_dict(), ema=ema.state_dict(), opt=optim.state_dict(),
-                      step=i, best=best, rng=torch.cuda.get_rng_state(),
+                      step=i, best=best, rng=torch.cuda.get_rng_state() if gpu else None,
                       cpu_rng=torch.get_rng_state()), out/'last.pt')
+            if handoff:
+                print('handing off to GPU', i, flush=True)
+                return
     if teacher:
         save(dict(net=ema.state_dict(), step=steps), out/'final.pt')
         write(dict(step=steps, selection='final EMA'), marker)
@@ -177,5 +215,19 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('domain', choices=list(STEPS))
     parser.add_argument('mode')
+    parser.add_argument('--cpu', action='store_true')
     args = parser.parse_args()
-    fit(args.domain, args.mode)
+    if args.cpu:
+        base = ROOT/args.domain
+        with open(base/(args.mode+'.lock'), 'a') as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            folder = base/args.mode
+            folder.mkdir(exist_ok=True)
+            active = folder/'cpu.active'
+            active.touch()
+            try:
+                fit(args.domain, args.mode, 'cpu')
+            finally:
+                active.unlink(missing_ok=True)
+    else:
+        fit(args.domain, args.mode)

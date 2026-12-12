@@ -17,7 +17,7 @@ def render():
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
     for d, m, _ in jobs():
-        if m == 'targets':
+        if m in ('targets', 'local_targets'):
             continue
         root = ROOT/d/m
         v = read(root/'test.json')
@@ -28,7 +28,8 @@ def render():
             values = [v['step'], v['n'], f"{v['psnr']:.4f}", f"{v['ssim']:.6f}", f"{v['mse']:.3f}"]
         else:
             values = ['—']*5
-        lines.append('| ' + ' | '.join(map(str, [d, m, f"{p['step']}/{p['steps']}", *values])) + ' |')
+        backend = p.get('device', 'cuda')
+        lines.append('| ' + ' | '.join(map(str, [d, m+' ('+backend+')', f"{p['step']}/{p['steps']}", *values])) + ' |')
     lines += ['', '## 扩散修正的迁移情况', '',
               '三个计数按低频、高频、完整修正排列。反转指教师 MAE 降低超过 0.002，'
               '而学生 MAE 增加超过 0.002。guided 使用独立的投影和语义筛选规则。', '']
@@ -39,17 +40,28 @@ def render():
         lines.append(f"- {d} 共 {s['n']} 张辅助图。教师正收益 {s['teacher_positive']}，"
                      f"收益反转 {s['harmful_for_student']}，双侧正收益 {s['positive_for_both']}。"
                      f"guided 接受 {s['accepted']['guided']} 张。")
+    lines += ['', '## 局部修正', '',
+              '在 16×16 区域内对两侧都要求 MAE 降低超过 0.002。频带依次为低频、纯高频、'
+              '全频、平滑色彩、低频与平滑色彩之差。CLIP 在保留区域合成的整图上计算，'
+              '只调节样本权重。这里的计数不能代表测试表现。', '']
+    for d in DOMAINS:
+        r = read(ROOT/d/'local.json')
+        if r:
+            lines.append(f"- {d} 有 {r['images']}/{r['n']} 张图存在可用区域，共 "
+                         f"{r['accepted']}/{r['cells']} 个区域（{100*r['accepted']/r['cells']:.2f}%）。"
+                         f"各频带计数 {r['per_band']}，双侧 CLIP 变化非负的有 {r['clip_nonnegative']} 张。")
     skipped = [f'{d}/{m}' for d, m, _ in jobs() if (ROOT/d/(m+'.skipped')).exists()]
     if skipped:
         lines += ['', '以下组无可用修正，未训练，也未填入其他组分数。', '', ', '.join(skipped)]
     lines += ['', '## 等预算对照', '']
     for d in DOMAINS:
-        base, guided = [read(marker(d, k)) for k in ['paired', 'guided']]
-        if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
-            continue
-        diff = [guided[k]-base[k] for k in ['psnr', 'ssim', 'mse']]
-        lines.append(f'- {d} 的 guided 相对 paired 变化为 PSNR {diff[0]:+.4f} dB，'
-                     f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
+        for ref, arm in [('paired', 'guided'), ('paired', 'local_clip'), ('local', 'local_clip')]:
+            base, guided = [read(marker(d, k)) for k in [ref, arm]]
+            if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
+                continue
+            diff = [guided[k]-base[k] for k in ['psnr', 'ssim', 'mse']]
+            lines.append(f'- {d} 的 {arm} 相对 {ref} 变化为 PSNR {diff[0]:+.4f} dB，'
+                         f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
     lines += ['', '未列出的对照尚无成绩。全表排名还需要另计无参考、特征点、效率和检测。']
     return '\n'.join(lines)+'\n'
 

@@ -15,6 +15,8 @@ CONTROLS = ['dual', 'projected', 'teacher_only', 'student_only', 'all_delta',
 
 
 def marker(d, mode):
+    if mode == 'local_targets':
+        return ROOT/d/'local.pt'
     if mode == 'targets':
         return ROOT/d/'targets.pt'
     return ROOT/d/mode/('complete.json' if mode == 'teacher' else 'test.json')
@@ -26,6 +28,10 @@ def jobs():
         yield d, 'teacher', []
         yield d, 'paired', ['student']
         yield d, 'targets', ['student', 'teacher']
+        yield d, 'local_targets', ['targets']
+        yield d, 'local_clip', ['local_targets']
+        if d == 'UIEB':
+            yield d, 'local', ['local_targets']
         yield d, 'guided', ['targets']
         if d == 'UIEB':
             for mode in CONTROLS:
@@ -63,7 +69,19 @@ def main():
                 try:
                     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    continue
+                    folder = ROOT/d/mode
+                    if (folder/'cpu.active').exists() and not (folder/'gpu.request').exists():
+                        try:
+                            (folder/'gpu.request').touch(exist_ok=False)
+                        except FileExistsError:
+                            continue
+                        print('requesting handoff', d, mode, flush=True)
+                        fcntl.flock(guard, fcntl.LOCK_EX)
+                    else:
+                        continue
+                if mode not in ['local_targets', 'targets']:
+                    (ROOT/d/mode/'gpu.request').unlink(missing_ok=True)
+                    (ROOT/d/mode/'cpu.active').unlink(missing_ok=True)
                 if done.exists() or skipped.exists():
                     continue
                 if mode in CONTROLS + ['guided']:
@@ -71,7 +89,14 @@ def main():
                     if counts[mode] == 0:
                         skipped.write_text('No accepted correction. See paired control.')
                         continue
-                args = ['transfer.py', d] if mode == 'targets' else ['fit.py', d, mode]
+                if mode in ('local', 'local_clip'):
+                    if json.loads((ROOT/d/'local.json').read_text())['accepted'] == 0:
+                        skipped.write_text('No cells accepted')
+                        continue
+                if mode == 'local_targets':
+                    args = ['local_transfer.py', d, '--device', 'cuda', '--scheduled']
+                else:
+                    args = ['transfer.py', d] if mode == 'targets' else ['fit.py', d, mode]
                 print(time.ctime(), node, 'starting', args, flush=True)
                 with open(ROOT/d/(mode+'.log'), 'a') as log:
                     subprocess.run([sys.executable, '-u']+args, stdout=log,
