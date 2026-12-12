@@ -49,6 +49,22 @@ def idle():
     return used < 400 and util <= 40
 
 
+def release_cpu_workers():
+    # On virtual GPUs even a CPU-only PyTorch fit may own the driver's
+    # address. Ask live, lock-holding fits to save at the next step.
+    for d, mode, _ in jobs(joint=True):
+        folder = ROOT/d/mode
+        if not (folder/'cpu.active').exists() or marker(d, mode).exists():
+            continue
+        with open(ROOT/d/(mode+'.lock'), 'a') as guard:
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if (folder/'cpu.active').exists():
+                    (folder/'gpu.request').touch()
+                    print(time.ctime(), 'checkpoint CPU fit for GPU handoff', d, mode, flush=True)
+
+
 def main():
     ROOT.mkdir(exist_ok=True)
     node = socket.gethostname()
@@ -114,6 +130,8 @@ def main():
                         if (b'bind: Address already in use' in tail and
                                 b'cudaGetDeviceCount' in tail and b'driver shutting down' in tail):
                             print(time.ctime(), 'GPU initialization conflict, requeue', args, flush=True)
+                            if idle():
+                                release_cpu_workers()
                             time.sleep(45)
                             break
                         result.check_returncode()

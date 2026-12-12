@@ -16,6 +16,7 @@ from phase import PhaseStudent
 from equivariant import AlignedStudent
 from anchors import AnchorStudent, SingleAnchor
 from palette import PALETTES
+from spatial_palette import SPATIAL, PRESERVE
 
 
 @torch.no_grad()
@@ -38,6 +39,8 @@ def measure(mode, device):
     if mode in ('anchor_single', 'anchor_rank'):
         cls = SingleAnchor
     cls = PALETTES.get(mode, cls)
+    cls = SPATIAL.get(mode, cls)
+    cls = PRESERVE.get(mode, cls)
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

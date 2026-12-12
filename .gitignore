@@ -32,3 +32,6 @@
 !palette.py
 !train_palette.py
 !score_field.py
+!spatial_palette.py
+!train_spatial.py
+!preserve.py

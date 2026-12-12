@@ -110,7 +110,8 @@ def report(root):
     modes = ['student', 'paired', 'all_delta', 'local_clip', 'guided', 'local', 'feather', 'colour',
              'colour_pair', 'bands', 'joint', 'water', 'water_pair', 'views', 'phase', 'aligned', 'aligned_pair',
              'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
-             'palette', 'palette_rgb', 'palette_rank']
+             'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
+             'preserve_rank', 'preserve_rgb']
     lines = ['## UIE-data 排名', '',
              '单个方案独立插入工作簿主表。重复的效率列统一按 Sheet4 计算。排除消融表和原始图行，'
              '同分排在已有值之后，缺测项不计胜。DUO 使用 640×640，其余测试使用 256×256。'

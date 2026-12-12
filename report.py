@@ -19,7 +19,8 @@ def render():
              '|---|---|---:|---:|---:|---:|---:|---:|']
     variants = ('feather', 'colour', 'colour_pair', 'bands', 'joint', 'water', 'water_pair',
                 'views', 'phase', 'aligned', 'aligned_pair', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
-                'palette', 'palette_rgb', 'palette_rank')
+                'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
+                'preserve_rank', 'preserve_rgb')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -35,6 +36,8 @@ def render():
             values = ['—']*5
         backend = p.get('device', 'cuda')
         steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
+        if m.startswith('preserve_'):
+            steps = '沿用 '+m.replace('preserve_', 'spatial_')
         if m.startswith('anchor_'):
             steps = f"{p['steps']} 张参考图"
         if m == 'phase':
