@@ -19,3 +19,5 @@
 !train_bands.py
 !follow.py
 !joint.py
+!duo_data.py
+!duo_train.py

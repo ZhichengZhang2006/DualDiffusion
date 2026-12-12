@@ -93,3 +93,18 @@ UIEB 额外比较直接学习教师最终图、无条件完整修正、教师单
 - `python quality.py student` 读取已测试权重。设置 `MAMBACUE_DIR` 指向自行安装依赖和 URanker 权重的 MambaCue 评价代码目录。这里只调用评价函数。UIEB 权重用于 CH60 和 U45，LSUI 权重用于 CH60 上的平均 SIFT 特征点数。每个 EUVP 子集用本域权重计算额外的 UIQM、UCIQE。无参考图片直接放在 `$UIE_DATA/{CH60,U45}/test` 下。
 - `python efficiency.py student` 计算全部参数量以及 THOP 统计的 MACs。沿用对照表 FLOPs 列的计数约定，没有乘二。部分函数式运算不在 THOP 统计内。设备空闲时追加 `--device cuda`，在单张 FP32 下预热 10 次并记录后续 30 张的同步推理中位数，单位为秒。跨硬件时延只供参考。
 - 本地使用 `python standings.py /path/to/UIE-data.xlsx runs/thresholds.json` 提取主表数值，再用 `python report.py` 汇总。按同一方案逐项计数，不拼接不同版本的最佳值。并列时保守地排在相同值之后。DUO 仅接收 640×640、300 轮后的独立测试结果，其他任务均为 256×256。缺失项不计胜。外部表格原值不做单位换算，量纲或测试协议有差异的列需另行说明。
+
+### DUO 下游检测
+
+原始图像放在 `$UIE_DATA/DUO/images/{train,test}`，相应 COCO 标注为 `annotations/instances_{train,test}.json`。以下命令分阶段执行，检测训练需要一块空闲 GPU。
+
+```bash
+python -m pip install --target assets/detection --no-deps ultralytics==8.3.40 ultralytics-thop==2.0.12 py-cpuinfo==9.0.0
+python duo_data.py
+python duo_data.py --mode joint --domain UIEB --device cpu
+python duo_train.py joint
+```
+
+检测包与增强环境分开存放。上述安装命令假定已有 PyTorch、torchvision、OpenCV、NumPy、Pillow、SciPy、pandas、seaborn、matplotlib、PyYAML、requests、tqdm、psutil 等依赖。转换标注时将框裁到图像边界，去掉空框及被标为忽略或人群的框。固定 seed 0，在官方训练集内留出 5% 作验证，官方测试集独立保留。所有图像直接缩放为 640×640，保持归一化框坐标，使用同一增强权重输出无损 PNG。重新运行导出命令可接续未完成的图像。
+
+这里独立选择从零训练 YOLOv8n，固定 300 轮，batch 16，关闭多尺度训练和提前停止，使用最后一轮的权重计算测试集 Precision、Recall、mAP50 与 mAP50:95。外部表格没有说明检测器及全部训练细节，跨协议排名只作参考。检测器不参与增强模型的推理或选权重。
