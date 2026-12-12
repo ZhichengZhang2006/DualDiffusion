@@ -73,6 +73,7 @@ def export(mode, domain, device):
     from bands import BandStudent
     from views import Views
     from anchors import AnchorStudent, SingleAnchor
+    from palette import PALETTES
     from fit import load, write
     from queue_jobs import idle
     if device == 'cuda' and not idle():
@@ -84,7 +85,7 @@ def export(mode, domain, device):
     ckpt = load(Path('runs')/domain/mode/'best.pt')
     cls = {'views': Views, 'anchor_clip': AnchorStudent, 'anchor_all': AnchorStudent,
            'anchor_single': SingleAnchor, 'anchor_rank': SingleAnchor}.get(mode, BandStudent)
-    model = cls().eval().to(device)
+    model = PALETTES.get(mode, cls)().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
     model.load_state_dict(ckpt['net'])
@@ -128,7 +129,8 @@ def export(mode, domain, device):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank'])
+    p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all',
+                                      'anchor_single', 'anchor_rank', 'palette', 'palette_rank'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

@@ -18,7 +18,8 @@ def render():
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
     variants = ('feather', 'colour', 'colour_pair', 'bands', 'joint', 'water', 'water_pair',
-                'views', 'phase', 'aligned', 'aligned_pair', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank')
+                'views', 'phase', 'aligned', 'aligned_pair', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
+                'palette', 'palette_rgb', 'palette_rank')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):

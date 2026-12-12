@@ -107,6 +107,30 @@ def finish(mode, earlier=()):
             time.sleep(30)
 
 
+def compare_palettes():
+    modes = ('palette_rank', 'palette')
+    sources = {'palette_rank': 'anchor_rank', 'palette': 'joint'}
+    print(time.ctime(), 'Waiting for each domain to fit palette models', flush=True)
+    while not (ROOT/'STOP').exists():
+        for domain in DOMAINS:
+            pending = [m for m in modes if marker(domain, sources[m]).exists()
+                       and not marker(domain, m).exists()
+                       and not (ROOT/domain/m/'inactive.json').exists()]
+            if pending:
+                run(['train_palette.py', domain, *pending, '--score'], domain+'/palette_fit.log')
+        if all(marker(d, m).exists() or (ROOT/d/m/'inactive.json').exists()
+               for d in DOMAINS for m in modes):
+            break
+        time.sleep(60)
+    earlier = ('joint', 'views', 'anchor_single', 'anchor_clip', 'anchor_all', 'anchor_rank')
+    for mode in modes:
+        if not all(marker(d, mode).exists() for d in DOMAINS):
+            print('Skipping incomplete candidate with inactive calibration', mode, flush=True)
+            continue
+        finish(mode, earlier)
+        earlier += (mode,)
+
+
 def compare_anchors():
     modes = ('anchor_single', 'anchor_clip', 'anchor_all')
     print(time.ctime(), 'Waiting for joint weights for reference calibration', flush=True)
@@ -125,10 +149,14 @@ if __name__ == '__main__':
     variant = 'anchors' if '--anchors' in sys.argv else ('views' if '--views' in sys.argv else 'joint')
     if '--rank' in sys.argv:
         variant = 'anchor_rank'
+    if '--palettes' in sys.argv:
+        variant = 'palettes'
     name = 'finish.lock' if variant == 'joint' else 'finish_'+variant+'.lock'
     with open(ROOT/name, 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if variant == 'anchors':
+        if variant == 'palettes':
+            compare_palettes()
+        elif variant == 'anchors':
             compare_anchors()
         elif variant == 'anchor_rank':
             finish(variant, ('joint', 'views', 'anchor_single', 'anchor_clip', 'anchor_all'))

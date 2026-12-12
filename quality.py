@@ -19,6 +19,7 @@ from views import Views
 from phase import PhaseStudent
 from equivariant import AlignedStudent
 from anchors import AnchorStudent, SingleAnchor
+from palette import PALETTES
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -65,6 +66,7 @@ def evaluate(folder, group, path):
         cls = AnchorStudent
     if folder.name in ('anchor_single', 'anchor_rank'):
         cls = SingleAnchor
+    cls = PALETTES.get(folder.name, cls)
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

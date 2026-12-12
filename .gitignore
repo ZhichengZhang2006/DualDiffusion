@@ -29,3 +29,5 @@
 !equivariant.py
 !train_aligned.py
 !anchors.py
+!palette.py
+!train_palette.py
