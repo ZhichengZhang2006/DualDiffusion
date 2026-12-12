@@ -22,6 +22,7 @@ from anchors import AnchorStudent, SingleAnchor
 from palette import PALETTES
 from spatial_palette import SPATIAL, PRESERVE
 from moment_diffusion import MODES as MOMENTS, MomentStudent
+from tone_joint import ToneJoint
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -73,6 +74,8 @@ def evaluate(folder, group, path):
     cls = PRESERVE.get(folder.name, cls)
     if folder.name in MOMENTS:
         cls = MomentStudent
+    if folder.name == 'tone_joint':
+        cls = ToneJoint
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

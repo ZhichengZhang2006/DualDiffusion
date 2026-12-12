@@ -37,3 +37,5 @@
 !preserve.py
 !moment_diffusion.py
 !evaluate_moments.py
+!tone_joint.py
+!tone_queue.py

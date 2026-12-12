@@ -21,7 +21,7 @@ def render():
                 'views', 'phase', 'aligned', 'aligned_pair', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
                 'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
-                'moment_clip', 'moment_plain')
+                'moment_clip', 'moment_plain', 'tone_joint')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):

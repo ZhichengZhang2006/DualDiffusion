@@ -49,16 +49,23 @@ def live_transfer(z, y, delta, support, confidence):
     return (dist*weight).sum() / support.sum().clamp_min(1), weight.mean()
 
 
-def train(domain, steps):
+def train(domain, steps, tone=False):
     setup()
     root = ROOT/domain
-    out = root/'joint'
+    mode = 'tone_joint' if tone else 'joint'
+    out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
-    model = BandStudent()
-    parent = load(root/'bands/best.pt')
-    model.load_state_dict(parent['net'])
+    if tone:
+        from tone_joint import build, frequency_loss
+        model, parent_step = build(root)
+        descriptor = load(root/'train_palette.pt')[0].cuda()
+    else:
+        model = BandStudent()
+        parent = load(root/'bands/best.pt')
+        model.load_state_dict(parent['net'])
+        parent_step = parent['step']
     model.cuda().train()
     ema = copy.deepcopy(model).requires_grad_(False).eval()
     encoder, _ = clip.load(CLIP, device='cuda', jit=False)
@@ -77,7 +84,8 @@ def train(domain, steps):
     main = keep.nonzero().flatten()
     support = local['mask'].float().cuda()
     confidence = local['confidence'].cuda().view(-1, 1, 1, 1)
-    frozen = copy.deepcopy(model.rgb).requires_grad_(False).eval()
+    base = model.base if tone else model
+    frozen = copy.deepcopy(base.rgb).requires_grad_(False).eval()
     frozen.load_state_dict(load(root/'student/best.pt')['net'])
     with torch.no_grad():
         delta = local['target'].cuda().float()
@@ -85,12 +93,16 @@ def train(domain, steps):
             idx = aux[start:start+8]
             delta[start:start+8] -= frozen(images[idx, 0].float()/255).clamp(0, 1)
     del local, frozen
-    opt = torch.optim.AdamW([dict(params=model.rgb.parameters()),
-                             dict(params=model.colour.parameters()),
-                             dict(params=model.detail.parameters())], weight_decay=.0001)
+    groups = [dict(params=base.rgb.parameters()), dict(params=base.colour.parameters()),
+              dict(params=base.detail.parameters())]
     rates = [.000045, .00015, .00015]
-    cfg = dict(domain=domain, mode='joint', steps=steps, seed=SEED, batch=8,
-               rates=rates, parent_step=parent['step'], clip_every=4)
+    if tone:
+        groups.append(dict(params=[v for name, v in model.named_parameters()
+                                   if v.requires_grad and not name.startswith('base.')]))
+        rates = [.000025, .00006, .00006, .0007]
+    opt = torch.optim.AdamW(groups, weight_decay=.0001)
+    cfg = dict(domain=domain, mode=mode, steps=steps, seed=SEED, batch=8,
+               rates=rates, parent_step=parent_step, clip_every=4)
     write(cfg, out/'config.json')
     print(cfg, flush=True)
     first, best = 0, -math.inf
@@ -120,13 +132,15 @@ def train(domain, steps):
         for group, lr in zip(opt.param_groups, rates):
             group['lr'] = lr*scale
         opt.zero_grad(set_to_none=True)
-        z = model(x)
+        z = model(x, descriptor[ids]) if tone else model(x)
         mse = (z-y).square().mean((1, 2, 3))
         rec = loss_pair(z, y) + 1.5*mse.mean() + .013*(mse+.0001).log().mean()
         structure = structure_loss(z, y)
         kd, active = live_transfer(z[-2:], y[-2:], transform(delta[j]),
                                    transform(support[j]), confidence[j])
         loss = rec+.26*structure+.25*kd
+        if tone:
+            loss = loss+.12*structure+frequency_loss(z, y)
         if semantic:
             alignment = semantic_loss(encoder, z.clamp(0, 1), pairs[ids])
             loss = loss+.08*alignment
@@ -165,5 +179,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('domain')
     parser.add_argument('--steps', type=int, default=3200)
+    parser.add_argument('--tone', action='store_true')
     args = parser.parse_args()
-    train(args.domain, args.steps)
+    train(args.domain, args.steps, args.tone)
