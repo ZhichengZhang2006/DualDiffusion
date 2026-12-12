@@ -35,52 +35,77 @@ def gpu_slot(args, log):
     return True
 
 
-def finish():
+def eligible(rows):
+    first, top3 = [sum(r[2] <= k for r in rows) for k in (1, 3)]
+    remaining = 37-len(rows)
+    return first+remaining >= 15 and top3+remaining >= 30
+
+
+def finish(mode):
     targets = read(ROOT/'thresholds.json')
     if not targets:
         raise RuntimeError('Supply local ranking thresholds before starting the final queue')
-    print(time.ctime(), 'Waiting for joint results across', DOMAINS, flush=True)
+    print(time.ctime(), 'Waiting for', mode, 'results across', DOMAINS, flush=True)
     while not (ROOT/'STOP').exists():
-        if not all(marker(d, 'joint').exists() for d in DOMAINS):
+        if mode == 'views':
+            for domain in DOMAINS:
+                if marker(domain, 'joint').exists() and not marker(domain, mode).exists():
+                    run(['views.py', domain], domain+'/views.log')
+        if not all(marker(d, mode).exists() for d in DOMAINS):
             time.sleep(60)
             continue
         missing = [(d, tag) for d, tag in [('UIEB', 'CH60'), ('UIEB', 'U45'),
                                            ('EUVP-s', 'extra'), ('EUVP-d', 'extra'), ('LSUI', 'sift')]
-                   if not (ROOT/d/'joint'/(tag+'.json')).exists()]
+                   if not (ROOT/d/mode/(tag+'.json')).exists()]
         if missing:
-            run(['quality.py', 'joint'], 'quality_final.log')
-        if not (ROOT/'UIEB/joint/resources.json').exists():
-            run(['efficiency.py', 'joint'], 'quality_final.log')
+            run(['quality.py', mode], 'quality_final.log')
+        if not (ROOT/'UIEB'/mode/'resources.json').exists():
+            run(['efficiency.py', mode], 'quality_final.log')
         if any(not marker(d, m).exists() and not (ROOT/d/(m+'.skipped')).exists()
                for d, m, _ in jobs(joint=True)):
             time.sleep(60)
             continue
-        if not (ROOT/'UIEB/joint/latency.json').exists():
-            if not gpu_slot(['efficiency.py', 'joint', '--device', 'cuda'], 'latency.log'):
+        if not (ROOT/'UIEB'/mode/'latency.json').exists():
+            if not gpu_slot(['efficiency.py', mode, '--device', 'cuda'], 'latency.log'):
                 time.sleep(30)
                 continue
-        rows = score(ROOT, 'joint', targets)
+        rows = score(ROOT, mode, targets)
         known = [r for r in rows if r[0]['group'] != 'DUO']
         if len(known) != 33:
             print('Waiting for all non-DUO measurements', len(known), flush=True)
             time.sleep(60)
             continue
         if len(rows) == 37:
-            print(time.ctime(), 'All joint results recorded', flush=True)
+            print(time.ctime(), 'All', mode, 'results recorded', flush=True)
             return
         first, top3 = [sum(r[2] <= k for r in known) for k in (1, 3)]
         if first+4 < 15 or top3+4 < 30:
             print('Prioritize the next enhancement candidate. Even four DUO wins would give',
                   first+4, 'first and', top3+4, 'top three.', flush=True)
             return
-        if not (ROOT/'DUO/joint/export.json').exists():
+        if mode == 'views':
+            single = score(ROOT, 'joint', targets)
+            if eligible(single):
+                if len(single) == 37:
+                    print('Single-pass method already attained the ranking target.', flush=True)
+                    return
+                time.sleep(60)
+                continue
+            if not (ROOT/'DUO/views/export.json').exists():
+                if not gpu_slot(['duo_data.py', '--mode', 'views', '--device', 'cuda'],
+                                'DUO/views_export.log'):
+                    time.sleep(30)
+                continue
+        if not (ROOT/'DUO'/mode/'export.json').exists():
             time.sleep(60)
             continue
-        if not gpu_slot(['duo_train.py', 'joint'], 'DUO/joint_train.log'):
+        if not gpu_slot(['duo_train.py', mode], 'DUO/'+mode+'_train.log'):
             time.sleep(30)
 
 
 if __name__ == '__main__':
-    with open(ROOT/'finish.lock', 'a') as guard:
+    variant = 'views' if '--views' in sys.argv else 'joint'
+    name = 'finish_views.lock' if variant == 'views' else 'finish.lock'
+    with open(ROOT/name, 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        finish()
+        finish(variant)
