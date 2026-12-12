@@ -1,0 +1,58 @@
+"""Summarize the current experiment without reading image data or weights."""
+import json
+from pathlib import Path
+
+from queue_jobs import DOMAINS, ROOT, jobs, marker
+
+
+def read(p):
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def render():
+    lines = ['# DualDiffusion 实验记录', '',
+             '增强使用单一随机种子 42。表中分数来自各库独立测试集，图像整图缩放至 256×256。'
+             '初始学生只用主训练集，paired 与 guided 继续训练时同时使用辅助图像。'
+             '选择计数只来自辅助训练集。', '',
+             '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
+             '|---|---|---:|---:|---:|---:|---:|---:|']
+    for d, m, _ in jobs():
+        if m == 'targets':
+            continue
+        root = ROOT/d/m
+        v = read(root/'test.json')
+        p = read(root/'progress.json')
+        if not p:
+            continue
+        if v and v['hw'] == [256, 256]:
+            values = [v['step'], v['n'], f"{v['psnr']:.4f}", f"{v['ssim']:.6f}", f"{v['mse']:.3f}"]
+        else:
+            values = ['—']*5
+        lines.append('| ' + ' | '.join(map(str, [d, m, f"{p['step']}/{p['steps']}", *values])) + ' |')
+    lines += ['', '## 扩散修正的迁移情况', '',
+              '三个计数按低频、高频、完整修正排列。反转指教师 MAE 降低超过 0.002，'
+              '而学生 MAE 增加超过 0.002。guided 使用独立的投影和语义筛选规则。', '']
+    for d in DOMAINS:
+        s = read(ROOT/d/'selection.json')
+        if not s:
+            continue
+        lines.append(f"- {d} 共 {s['n']} 张辅助图。教师正收益 {s['teacher_positive']}，"
+                     f"收益反转 {s['harmful_for_student']}，双侧正收益 {s['positive_for_both']}。"
+                     f"guided 接受 {s['accepted']['guided']} 张。")
+    skipped = [f'{d}/{m}' for d, m, _ in jobs() if (ROOT/d/(m+'.skipped')).exists()]
+    if skipped:
+        lines += ['', '以下组无可用修正，未训练，也未填入其他组分数。', '', ', '.join(skipped)]
+    lines += ['', '## 等预算对照', '']
+    for d in DOMAINS:
+        base, guided = [read(marker(d, k)) for k in ['paired', 'guided']]
+        if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
+            continue
+        diff = [guided[k]-base[k] for k in ['psnr', 'ssim', 'mse']]
+        lines.append(f'- {d} 的 guided 相对 paired 变化为 PSNR {diff[0]:+.4f} dB，'
+                     f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
+    lines += ['', '未列出的对照尚无成绩。全表排名还需要另计无参考、特征点、效率和检测。']
+    return '\n'.join(lines)+'\n'
+
+
+if __name__ == '__main__':
+    print(render(), end='')
