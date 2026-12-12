@@ -9,6 +9,7 @@ from fit import load, write
 from pairs import ROOT
 from net import Student
 from colour import ColourStudent
+from bands import BandStudent
 
 
 @torch.no_grad()
@@ -16,6 +17,8 @@ def measure(mode, device):
     folder = ROOT/'UIEB'/mode
     ckpt = load(folder/'best.pt')
     cls = ColourStudent if mode in ('colour', 'colour_pair') else Student
+    if mode == 'bands':
+        cls = BandStudent
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

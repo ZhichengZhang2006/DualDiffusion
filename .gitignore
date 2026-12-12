@@ -15,3 +15,5 @@
 !efficiency.py
 !colour.py
 !train_colour.py
+!bands.py
+!train_bands.py
