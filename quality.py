@@ -16,6 +16,7 @@ from colour import ColourStudent
 from bands import BandStudent
 from water import WaterStudent
 from views import Views
+from phase import PhaseStudent
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -54,6 +55,8 @@ def evaluate(folder, group, path):
         cls = WaterStudent
     if folder.name == 'views':
         cls = Views
+    if folder.name == 'phase':
+        cls = PhaseStudent
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])
