@@ -65,18 +65,19 @@ def train(root):
 
 
 @torch.no_grad()
-def select(model, root):
+def select(model, root, shared=None):
     # Exact pre-clipping error from centered cross moments for each global blend.
     f, my, sy = cache(root, 'val')
     p = model.palette
     estimate = p(f)
-    rows = []
-    for batch in load(root/'val.pt')['images'].split(4):
-        x, y = batch.float().div_(255).unbind(1)
-        s = model.base(x).clamp(0, 1)
-        std, mu = torch.std_mean(s, dim=(2, 3), unbiased=False)
-        cross = ((s-mu[:, :, None, None])*y).mean((2, 3))
-        rows.append((mu, std, cross))
+    rows = [] if shared is None else shared
+    if not rows:
+        for batch in load(root/'val.pt')['images'].split(4):
+            x, y = batch.float().div_(255).unbind(1)
+            s = model.base(x).clamp(0, 1)
+            std, mu = torch.std_mean(s, dim=(2, 3), unbiased=False)
+            cross = ((s-mu[:, :, None, None])*y).mean((2, 3))
+            rows.append((mu, std, cross))
     mu, std, cross = [torch.cat(col) for col in zip(*rows)]
     scores = []
     for u in (0., .15, .3, .45, .6, .8, 1.):

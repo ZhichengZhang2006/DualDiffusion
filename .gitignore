@@ -35,3 +35,5 @@
 !spatial_palette.py
 !train_spatial.py
 !preserve.py
+!moment_diffusion.py
+!evaluate_moments.py
