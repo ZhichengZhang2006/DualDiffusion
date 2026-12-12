@@ -1,0 +1,10 @@
+*
+!.gitignore
+!README.md
+!requirements.txt
+!net.py
+!pairs.py
+!fit.py
+!transfer.py
+!queue_jobs.py
+!report.py
