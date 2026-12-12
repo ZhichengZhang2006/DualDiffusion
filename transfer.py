@@ -1,5 +1,6 @@
 """Offline diffusion interventions on two bases, using paired training images only."""
-import sys
+import argparse
+import fcntl
 import torch
 from torch.nn import functional as F
 
@@ -32,7 +33,7 @@ def select(candidates, gain, threshold):
 
 
 @torch.no_grad()
-def build(domain):
+def build(domain, device='cuda'):
     import clip
     setup()
     root = ROOT/domain
@@ -41,21 +42,21 @@ def build(domain):
     data = load(root/'train.pt')
     n = len(data['keys'])
     ids = torch.randperm(n, generator=torch.Generator().manual_seed(SEED))[:n//5]
-    teacher, student = Teacher().cuda().eval(), Student().cuda().eval()
+    teacher, student = Teacher().to(device).eval(), Student().to(device).eval()
     teacher.load_state_dict(load(root/'teacher/final.pt')['net'])
     student.load_state_dict(load(root/'student/best.pt')['net'])
-    vlm, _ = clip.load(CLIP, device='cuda', jit=False)
+    vlm, _ = clip.load(CLIP, device=device, jit=False)
     vlm.eval()
-    text = data['text'].cuda()
+    text = data['text'].to(device)
     def margin(v):
         sim = v @ text.T
         return sim[..., 0]-sim[..., 1:].amax(-1)
-    generator = torch.Generator(device='cuda').manual_seed(SEED)
+    generator = torch.Generator(device=device).manual_seed(SEED)
     collected, info = {}, []
     stats = torch.zeros(3, 3, dtype=torch.long)
-    for ids_b in ids.split(4):
-        x, y = data['images'][ids_b].cuda().float().div_(255).unbind(1)
-        cx, cy = data['clip'][ids_b].cuda().unbind(1)
+    for i, ids_b in enumerate(ids.split(4)):
+        x, y = data['images'][ids_b].to(device).float().div_(255).unbind(1)
+        cx, cy = data['clip'][ids_b].to(device).unbind(1)
         noise = torch.randn(x.shape, device=x.device, generator=generator)
         t0, t1 = teacher.sample(x, cx, noise)
         s0 = student(x).clamp(0, 1)
@@ -90,6 +91,8 @@ def build(domain):
             if tag == 'guided':
                 info.append(dict(index=ids_b, teacher=gt.cpu(), student=gs.cpu(),
                                  clip=sem.cpu(), action=k.cpu(), accepted=mask.cpu()))
+        if i % 5 == 0 or (i+1)*4 >= len(ids):
+            print(domain, device, 'scored', min((i+1)*4, len(ids)), '/', len(ids), flush=True)
         for tag, (p, w) in arms.items():
             collected.setdefault(tag, []).append((p.half().cpu(), w.cpu()))
     cache = dict(index=ids, decisions=info)
@@ -99,7 +102,7 @@ def build(domain):
     mask = cache['guided'][1]
     random_mask = mask[torch.randperm(len(mask), generator=torch.Generator().manual_seed(SEED))]
     cache['random'] = (cache['all_delta'][0], random_mask)
-    report = dict(n=len(ids), fixed_seed=SEED, ddim_steps=6, order=['low', 'high', 'full'],
+    report = dict(n=len(ids), device=device, fixed_seed=SEED, ddim_steps=6, order=['low', 'high', 'full'],
                   teacher_positive=stats[0].tolist(), harmful_for_student=stats[1].tolist(),
                   positive_for_both=stats[2].tolist(),
                   accepted={k:int(cache[k][1].sum()) for k in list(collected)+['random']})
@@ -109,4 +112,13 @@ def build(domain):
 
 
 if __name__ == '__main__':
-    build(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument('domain')
+    parser.add_argument('--device', choices=['cpu', 'cuda'], default='cuda')
+    args = parser.parse_args()
+    if args.device == 'cpu':
+        with open(ROOT/args.domain/'targets.lock', 'a') as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            build(args.domain, args.device)
+    else:
+        build(args.domain)
