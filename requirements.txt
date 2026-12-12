@@ -1,0 +1,6 @@
+torch>=2.1
+torchvision>=0.16
+numpy<2
+scikit-image>=0.19
+Pillow>=9
+git+https://github.com/openai/CLIP.git
