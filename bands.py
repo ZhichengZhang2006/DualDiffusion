@@ -50,8 +50,9 @@ class BandStudent(ColourStudent):
         v = self.detail(torch.cat([f, desc], 1))
         return .8*v.tanh().unflatten(1, (2, 2, 3))
 
-    def forward(self, x):
-        s = self.rgb(x).clamp(0, 1)
+    def forward(self, x, return_decoder=False):
+        raw, decoded = self.rgb(x, return_decoder=True)
+        s = raw.clamp(0, 1)
         f = features(x, s)
         delta = self.colour(f)[0]
         size = s.shape[-2:]
@@ -71,7 +72,7 @@ class BandStudent(ColourStudent):
         for i, band in enumerate((full-middle, middle-smooth)):
             gain = expand(coeff[:, i].flatten(1, 2), size)
             corrected = corrected + sum((gain*band).chunk(2, 1))
-        return corrected
+        return (corrected, decoded) if return_decoder else corrected
 
 
 @torch.no_grad()

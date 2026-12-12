@@ -13,6 +13,7 @@ from bands import BandStudent
 from water import WaterStudent
 from views import Views
 from phase import PhaseStudent
+from equivariant import AlignedStudent
 
 
 @torch.no_grad()
@@ -28,6 +29,8 @@ def measure(mode, device):
         cls = Views
     if mode == 'phase':
         cls = PhaseStudent
+    if mode in ('aligned', 'aligned_pair'):
+        cls = AlignedStudent
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

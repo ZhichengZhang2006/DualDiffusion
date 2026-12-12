@@ -36,7 +36,7 @@ class Student(nn.Module):
             nn.init.normal_(layer.weight, std=.002)
             nn.init.zeros_(layer.bias)
 
-    def forward(self, image):
+    def forward(self, image, return_decoder=False):
         h, w = image.shape[-2:]
         x = F.pad(image, (0, -w % 8, 0, -h % 8), mode='replicate')
         mean = x.mean((2, 3), keepdim=True)
@@ -51,10 +51,14 @@ class Student(nn.Module):
         u = self.up[1](self.up[0](c)) + b
         for i in (2, 3, 4):
             u = self.up[i](u)
-        detail = self.head(u+a).float()
+        decoded = self.head[0](u+a)
+        detail = self.head[2](self.head[1](decoded)).float()
         matrix = color.reshape(-1, 3, 4)
         tone = (matrix[:, :, :3] @ z.flatten(2) + matrix[:, :, 3:]).view_as(z)
-        return (x + .1*tone.float() + .2*detail)[..., :h, :w]
+        out = (x + .1*tone.float() + .2*detail)[..., :h, :w]
+        if return_decoder:
+            return out, decoded[..., :(h+1)//2, :(w+1)//2]
+        return out
 
 
 class Teacher(nn.Module):

@@ -26,3 +26,5 @@
 !finish.py
 !views.py
 !phase.py
+!equivariant.py
+!train_aligned.py

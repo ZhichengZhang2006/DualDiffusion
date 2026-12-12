@@ -17,6 +17,7 @@ from bands import BandStudent
 from water import WaterStudent
 from views import Views
 from phase import PhaseStudent
+from equivariant import AlignedStudent
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -57,6 +58,8 @@ def evaluate(folder, group, path):
         cls = Views
     if folder.name == 'phase':
         cls = PhaseStudent
+    if folder.name in ('aligned', 'aligned_pair'):
+        cls = AlignedStudent
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])
