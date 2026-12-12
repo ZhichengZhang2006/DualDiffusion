@@ -78,8 +78,8 @@ def fit(domain, mode, device='cuda'):
     if not start_stage:
         net.load_state_dict(load(base/'student/best.pt')['net'])
     gpu = device == 'cuda'
-    if not gpu and start_stage:
-        raise ValueError('CPU handoff is limited to continuation experiments')
+    if not gpu and teacher:
+        raise ValueError('Initial diffusion teacher training requires CUDA')
     net = net.to(device).train()
     if not gpu:
         net.to(memory_format=torch.channels_last)
@@ -122,12 +122,16 @@ def fit(domain, mode, device='cuda'):
     print(log, flush=True)
     write(log, out/'config.json')
     first, best = 0, -float('inf')
+    draw_cpu = not gpu and start_stage
     if (out/'last.pt').exists():
         state = load(out/'last.pt')
         net.load_state_dict(state['net'])
         ema.load_state_dict(state['ema'])
         optim.load_state_dict(state['opt'])
         first, best = state['step'], state['best']
+        draw_cpu = state.get('draw_cpu', False)
+        if start_stage and not gpu and not draw_cpu:
+            raise ValueError('Resume CUDA-initialized runs on CUDA to preserve their random stream')
         if gpu and state['rng'] is not None:
             torch.cuda.set_rng_state(state['rng'])
         torch.set_rng_state(state['cpu_rng'])
@@ -137,7 +141,8 @@ def fit(domain, mode, device='cuda'):
     begin = time.time()
     for i in range(first+1, steps+1):
         if start_stage:
-            idx = main[torch.randint(len(main), (8,), device='cuda')]
+            draw = torch.randint(len(main), (8,), device='cpu' if draw_cpu else 'cuda')
+            idx = main[draw.to(device)]
         else:
             j = aux_ids[i-1]
             idx = torch.cat([main[main_ids[i-1]], aux[j]])
@@ -154,6 +159,9 @@ def fit(domain, mode, device='cuda'):
                 v = v.transpose(-1, -2)
             return v.contiguous()
         x, y = transform(batch).unbind(1)
+        if not gpu:
+            x = x.contiguous(memory_format=torch.channels_last)
+            y = y.contiguous(memory_format=torch.channels_last)
         optim.param_groups[0]['lr'] = lr*(.55+.45*math.cos(math.pi*i/steps))
         optim.zero_grad(set_to_none=True)
         with torch.autocast('cuda', dtype=torch.bfloat16, enabled=gpu):
@@ -197,7 +205,7 @@ def fit(domain, mode, device='cuda'):
                     write(dict(step=i, **values), out/'validation.json')
             save(dict(net=net.state_dict(), ema=ema.state_dict(), opt=optim.state_dict(),
                       step=i, best=best, rng=torch.cuda.get_rng_state() if gpu else None,
-                      cpu_rng=torch.get_rng_state()), out/'last.pt')
+                      cpu_rng=torch.get_rng_state(), draw_cpu=draw_cpu), out/'last.pt')
             if handoff:
                 print('handing off to GPU', i, flush=True)
                 return

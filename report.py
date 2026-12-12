@@ -73,6 +73,25 @@ def render():
             lines.append(f'- {d} 的 {arm} 相对 {ref} 变化为 PSNR {diff[0]:+.4f} dB，'
                          f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
     lines += ['', '未列出的对照尚无成绩。', '']
+    duo = read(ROOT/'DUO/splits.json')
+    if duo:
+        counts = duo['images']
+        lines += ['## DUO 检测', '',
+                  f"640×640，训练 {counts['train']} 张，验证 {counts['val']} 张，测试 {counts['test']} 张。"
+                  "采用独立选择的 YOLOv8n，检测结果以第 300 轮权重为准。", '']
+        for source in sorted((ROOT/'DUO').glob('*/source.json')):
+            spec = read(source)
+            folder = source.parent
+            export = read(folder/'export.json')
+            metrics = read(folder/'metrics.json')
+            if metrics:
+                msg = f"测试完成，mAP50 为 {metrics['map50']:.5f}，mAP50:95 为 {metrics['map50:95']:.5f}"
+            elif export:
+                msg = f"已导出 {export['images']} 张增强图，尚无检测测试结果"
+            else:
+                msg = "已开始导出增强图，尚无检测测试结果"
+            lines.append(f"- {spec['domain']} 的 {spec['mode']}，增强权重第 {spec['step']} 步。{msg}。")
+        lines.append('')
     lines += report(ROOT)
     return '\n'.join(lines)+'\n'
 
