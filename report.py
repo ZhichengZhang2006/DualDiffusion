@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from queue_jobs import DOMAINS, ROOT, jobs, marker
+from standings import report
 
 
 def read(p):
@@ -16,7 +17,8 @@ def render():
              '选择计数只来自辅助训练集。', '',
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
-    for d, m, _ in list(jobs()) + [(d, 'feather', []) for d in DOMAINS]:
+    extra = [(d, m, []) for d in DOMAINS for m in ('feather', 'colour', 'colour_pair')]
+    for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
             continue
         root = ROOT/d/m
@@ -63,14 +65,15 @@ def render():
     lines += ['', '## 等预算对照', '']
     for d in DOMAINS:
         for ref, arm in [('paired', 'guided'), ('paired', 'local_clip'), ('local', 'local_clip'),
-                         ('local_clip', 'feather')]:
+                         ('local_clip', 'feather'), ('colour_pair', 'colour')]:
             base, guided = [read(marker(d, k)) for k in [ref, arm]]
             if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
                 continue
             diff = [guided[k]-base[k] for k in ['psnr', 'ssim', 'mse']]
             lines.append(f'- {d} 的 {arm} 相对 {ref} 变化为 PSNR {diff[0]:+.4f} dB，'
                          f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
-    lines += ['', '未列出的对照尚无成绩。全表排名还需要另计无参考、特征点、效率和检测。']
+    lines += ['', '未列出的对照尚无成绩。', '']
+    lines += report(ROOT)
     return '\n'.join(lines)+'\n'
 
 

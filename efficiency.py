@@ -1,0 +1,60 @@
+"""Independent single-image resource measurements on the actual student."""
+import argparse
+import fcntl
+import statistics
+import time
+from pathlib import Path
+import torch
+from fit import load, write
+from pairs import ROOT
+from net import Student
+from colour import ColourStudent
+
+
+@torch.no_grad()
+def measure(mode, device):
+    folder = ROOT/'UIEB'/mode
+    ckpt = load(folder/'best.pt')
+    cls = ColourStudent if mode in ('colour', 'colour_pair') else Student
+    net = cls().eval().to(device)
+    net.load_state_dict(ckpt['net'])
+    images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
+    row = dict(mode=mode, step=ckpt['step'], hw=[256, 256], batch=1, torch=str(torch.__version__))
+    if device == 'cpu':
+        from thop import profile
+        macs, counted = profile(net, inputs=(images[:1],), verbose=False)
+        row.update(params=sum(p.numel() for p in net.parameters()), flops=int(macs),
+                   thop_params=int(counted), units='THOP MAC count as workbook FLOPs')
+        output = folder/'resources.json'
+    else:
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.backends.cuda.matmul.allow_tf32 = False
+        for image in images[1:11].split(1):
+            net(image)
+        samples = []
+        for image in images[11:41].split(1):
+            torch.cuda.synchronize()
+            start = time.perf_counter()
+            net(image)
+            torch.cuda.synchronize()
+            samples.append(time.perf_counter()-start)
+        row.update(running_time=statistics.median(samples), samples=samples, warmup=10,
+                   precision='FP32', gpu=torch.cuda.get_device_name(0))
+        output = folder/'latency.json'
+    write(row, output)
+    print(output, row, flush=True)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('mode')
+    p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
+    args = p.parse_args()
+    torch.set_num_threads(2)
+    root = ROOT/'UIEB'/args.mode
+    result = 'resources.json' if args.device == 'cpu' else 'latency.json'
+    with open(root/'efficiency.lock', 'a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if (root/'test.json').exists() and not (root/result).exists():
+            measure(args.mode, args.device)
