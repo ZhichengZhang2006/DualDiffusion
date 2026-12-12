@@ -118,8 +118,30 @@ class PreserveRGB(Preserve):
     parent = PaletteRGB.parent
 
 
+class Texture(Preserve):
+    """Boost shared luminance edges, suppressing weak or inconsistent texture."""
+    def forward(self, x):
+        y = super().forward(x)
+        def luma(z):
+            return .299*z[:, :1]+.587*z[:, 1:2]+.114*z[:, 2:3]
+        def smooth(v, k):
+            return F.avg_pool2d(v, k, 1, k//2, count_include_pad=False)
+        pair = torch.cat([luma(x), luma(y)], 1)
+        a, b = (pair-smooth(pair, 3)).chunk(2, 1)
+        aa, bb, ab = smooth(torch.cat([a*a, b*b, a*b], 1), 5).chunk(3, 1)
+        agreement = (ab/((aa+.000025)*(bb+.00005)).sqrt()).clamp(0, 1)
+        # Avoid a second large amplification on already strong edges.
+        detail = .22*agreement*b/(1+bb/.005)
+        return y+detail-detail.mean((2, 3), keepdim=True)
+
+
+class TextureRGB(Texture):
+    parent = PaletteRGB.parent
+
+
 SPATIAL = {'spatial_rank': SpatialPalette, 'spatial_rgb': SpatialRGB}
-PRESERVE = {'preserve_rank': Preserve, 'preserve_rgb': PreserveRGB}
+PRESERVE = {'preserve_rank': Preserve, 'preserve_rgb': PreserveRGB,
+            'texture_rank': Texture, 'texture_rgb': TextureRGB}
 SOURCES = {'spatial_rank': 'palette_rank', 'spatial_rgb': 'palette_rgb'}
 
 

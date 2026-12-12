@@ -107,6 +107,31 @@ def finish(mode, earlier=()):
             time.sleep(30)
 
 
+def texture_domains(evaluate):
+    mode = 'texture_rank'
+    print(time.ctime(), 'Waiting for palette_rank and spatial corrections', flush=True)
+    while not (ROOT/'STOP').exists():
+        if any((ROOT/d/'palette_rank/inactive.json').exists() for d in DOMAINS):
+            print('No complete palette_rank candidate, stopping dependent run.', flush=True)
+            return
+        if not evaluate:
+            for d in DOMAINS:
+                if marker(d, mode).exists() or not marker(d, 'palette_rank').exists():
+                    continue
+                if not marker(d, 'spatial_rank').exists():
+                    run(['train_spatial.py', d, 'spatial_rank'], d+'/spatial_rank.log')
+                if not (ROOT/'STOP').exists():
+                    run(['preserve.py', d, mode], d+'/texture_rank.log')
+        if all(marker(d, mode).exists() for d in DOMAINS):
+            break
+        time.sleep(60)
+    if evaluate and not (ROOT/'STOP').exists():
+        earlier = ('joint', 'views', 'anchor_single', 'anchor_clip', 'anchor_all',
+                   'anchor_rank', 'palette_rank', 'palette')
+        finish(mode, tuple(m for m in earlier if not any(
+            (ROOT/d/m/'inactive.json').exists() for d in DOMAINS)))
+
+
 def compare_palettes():
     modes = ('palette_rank', 'palette')
     sources = {'palette_rank': 'anchor_rank', 'palette': 'joint'}
@@ -151,10 +176,14 @@ if __name__ == '__main__':
         variant = 'anchor_rank'
     if '--palettes' in sys.argv:
         variant = 'palettes'
+    if '--texture-cpu' in sys.argv or '--texture' in sys.argv:
+        variant = 'texture_cpu' if '--texture-cpu' in sys.argv else 'texture'
     name = 'finish.lock' if variant == 'joint' else 'finish_'+variant+'.lock'
     with open(ROOT/name, 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if variant == 'palettes':
+        if variant in ('texture_cpu', 'texture'):
+            texture_domains(evaluate=variant == 'texture')
+        elif variant == 'palettes':
             compare_palettes()
         elif variant == 'anchors':
             compare_anchors()
