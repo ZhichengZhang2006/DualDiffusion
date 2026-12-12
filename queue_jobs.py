@@ -102,9 +102,21 @@ def main():
                 else:
                     args = ['transfer.py', d] if mode == 'targets' else ['fit.py', d, mode]
                 print(time.ctime(), node, 'starting', args, flush=True)
-                with open(ROOT/d/(mode+'.log'), 'a') as log:
-                    subprocess.run([sys.executable, '-u']+args, stdout=log,
-                                   stderr=subprocess.STDOUT, check=True, pass_fds=(guard.fileno(),))
+                with open(ROOT/d/(mode+'.log'), 'a+b') as log:
+                    start = log.tell()
+                    result = subprocess.run([sys.executable, '-u']+args, stdout=log,
+                                            stderr=subprocess.STDOUT, pass_fds=(guard.fileno(),))
+                    if result.returncode:
+                        # A competing process may have acquired the virtual GPU
+                        # after the idle check. Only handle this specific failure.
+                        log.seek(max(start, log.tell()-16384))
+                        tail = log.read()
+                        if (b'bind: Address already in use' in tail and
+                                b'cudaGetDeviceCount' in tail and b'driver shutting down' in tail):
+                            print(time.ctime(), 'GPU initialization conflict, requeue', args, flush=True)
+                            time.sleep(45)
+                            break
+                        result.check_returncode()
                 if not done.is_file():
                     raise RuntimeError(str(done))
                 print(time.ctime(), 'finished', args, flush=True)
