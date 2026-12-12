@@ -63,7 +63,7 @@ def evaluate(folder, group, path):
         cls = AlignedStudent
     if folder.name in ('anchor_clip', 'anchor_all'):
         cls = AnchorStudent
-    if folder.name == 'anchor_single':
+    if folder.name in ('anchor_single', 'anchor_rank'):
         cls = SingleAnchor
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')

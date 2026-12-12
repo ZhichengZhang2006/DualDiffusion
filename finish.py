@@ -51,6 +51,10 @@ def finish(mode, earlier=()):
             for domain in DOMAINS:
                 if marker(domain, 'joint').exists() and not marker(domain, mode).exists():
                     run(['views.py', domain], domain+'/views.log')
+        if mode == 'anchor_rank':
+            for domain in DOMAINS:
+                if marker(domain, 'joint').exists() and not marker(domain, mode).exists():
+                    run(['anchors.py', domain, '--mode', mode, '--score'], domain+'/anchor_rank.log')
         if not all(marker(d, mode).exists() for d in DOMAINS):
             time.sleep(60)
             continue
@@ -119,10 +123,14 @@ def compare_anchors():
 
 if __name__ == '__main__':
     variant = 'anchors' if '--anchors' in sys.argv else ('views' if '--views' in sys.argv else 'joint')
+    if '--rank' in sys.argv:
+        variant = 'anchor_rank'
     name = 'finish.lock' if variant == 'joint' else 'finish_'+variant+'.lock'
     with open(ROOT/name, 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if variant == 'anchors':
             compare_anchors()
+        elif variant == 'anchor_rank':
+            finish(variant, ('joint', 'views', 'anchor_single', 'anchor_clip', 'anchor_all'))
         else:
             finish(variant, ('joint',) if variant == 'views' else ())

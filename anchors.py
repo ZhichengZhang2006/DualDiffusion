@@ -73,6 +73,10 @@ def fit(domain, modes):
     selected = margin.topk(n//3).indices
     refs = data['images'][:, 1]
     stats = torch.cat([scales(decompose(images.float()/255)) for images in refs.split(8)])
+    # Equal influence for relative CLIP clarity and the average rank of the four bands.
+    ranks = stats.flatten(1).argsort(0).argsort(0).float()
+    rank_score = ranks.mean(1)+margin.argsort().argsort().float()
+    balanced = rank_score.topk(n//3).indices
     del data, refs
     state = load(root/'joint/best.pt')
     for mode in modes:
@@ -80,10 +84,12 @@ def fit(domain, modes):
         out.mkdir(exist_ok=True)
         if (out/'test.json').exists():
             continue
-        cls = SingleAnchor if mode == 'anchor_single' else AnchorStudent
+        cls = SingleAnchor if mode in ('anchor_single', 'anchor_rank') else AnchorStudent
         net = cls().eval().to(memory_format=torch.channels_last)
         net.load_state_dict(dict(state['net'], anchor=net.anchor, limits=net.limits))
         group = stats if mode == 'anchor_all' else stats[selected]
+        if mode == 'anchor_rank':
+            group = stats[balanced]
         net.anchor.copy_(group.median(0, keepdim=True).values)
         cfg = dict(domain=domain, mode=mode, parent=state['step'], n=len(group),
                    total=n, anchor=net.anchor.flatten().tolist(), limits=net.limits.flatten().tolist())
@@ -99,7 +105,7 @@ def fit(domain, modes):
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('domain')
-    p.add_argument('--mode', choices=['anchor_clip', 'anchor_all', 'anchor_single'])
+    p.add_argument('--mode', choices=['anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank'])
     p.add_argument('--include-single', action='store_true')
     p.add_argument('--score', action='store_true')
     args = p.parse_args()
@@ -107,7 +113,7 @@ if __name__ == '__main__':
     if args.include_single and 'anchor_single' not in modes:
         modes.append('anchor_single')
     with open(ROOT/args.domain/'anchors.lock', 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(lock, fcntl.LOCK_EX)
         fit(args.domain, modes)
         if args.score:
             if args.domain == 'UIEB':

@@ -34,7 +34,7 @@ def measure(mode, device):
         cls = AlignedStudent
     if mode in ('anchor_clip', 'anchor_all'):
         cls = AnchorStudent
-    if mode == 'anchor_single':
+    if mode in ('anchor_single', 'anchor_rank'):
         cls = SingleAnchor
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])

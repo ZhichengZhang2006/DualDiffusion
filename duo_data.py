@@ -83,7 +83,7 @@ def export(mode, domain, device):
     out.mkdir(exist_ok=True)
     ckpt = load(Path('runs')/domain/mode/'best.pt')
     cls = {'views': Views, 'anchor_clip': AnchorStudent, 'anchor_all': AnchorStudent,
-           'anchor_single': SingleAnchor}.get(mode, BandStudent)
+           'anchor_single': SingleAnchor, 'anchor_rank': SingleAnchor}.get(mode, BandStudent)
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -105,7 +105,7 @@ def export(mode, domain, device):
         if a is None:
             raise OSError(path)
         return cv2.resize(a, (SIZE, SIZE), interpolation=cv2.INTER_AREA)[:, :, ::-1]
-    batch = 4 if device == 'cuda' and mode in ('joint', 'bands', 'anchor_single') else 1
+    batch = 4 if device == 'cuda' and mode in ('joint', 'bands', 'anchor_single', 'anchor_rank') else 1
     with ThreadPoolExecutor(4) as pool, torch.inference_mode():
         for i in range(0, len(pending), batch):
             photos, targets = zip(*pending[i:i+batch])
@@ -128,7 +128,7 @@ def export(mode, domain, device):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single'])
+    p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

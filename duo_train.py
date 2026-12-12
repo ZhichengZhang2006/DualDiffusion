@@ -76,7 +76,7 @@ def run(mode):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single'])
+    parser.add_argument('mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank'])
     args = parser.parse_args()
     with open('runs/DUO/detection.lock', 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)

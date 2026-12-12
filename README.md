@@ -85,6 +85,8 @@
 
 加上 `--mode anchor_single` 单独评价同一组 CLIP 参考统计下的一次前向。该组没有四视图分歧估计，只根据局部亮度细节强度降低平坦区域的增幅。`--include-single` 可依次评价全部三组。三组分别保存完整模型及其统计量，测试阶段不需要参考图片。
 
+单独运行 `python anchors.py UIEB --mode anchor_rank --score` 可在单次前向下比较参考图排序方式。对训练参考图的四种频带强度各自排序，取平均排名，再与 CLIP 文本清晰度排名等权合并。两项均按越大越好计分。仍只保留前 1/3，用与 `anchor_single` 相同的推理机制和幅度限制。
+
 ### 环境和命令
 
 在两台节点共享的同一个工作目录下运行。需要 CUDA、支持 BF16 的 PyTorch 环境，并将公开的 [OpenAI CLIP](https://github.com/openai/CLIP) ViT-B/32 权重放到 `assets/ViT-B-32.pt`。每个数据集采用 `$UIE_DATA/<domain>/{train,val,test}/{input,GT}`，图片按文件主名对应。训练和配对测试均为 256×256 整图。
@@ -127,6 +129,8 @@ UIEB 额外比较直接学习教师最终图、无条件完整修正、教师单
 - 本地使用 `python standings.py /path/to/UIE-data.xlsx runs/thresholds.json` 提取主表数值，再用 `python report.py` 汇总。按同一方案逐项计数，不拼接不同版本的最佳值。并列时保守地排在相同值之后。DUO 仅接收 640×640、300 轮后的独立测试结果，其他任务均为 256×256。缺失项不计胜。外部表格原值不做单位换算，量纲或测试协议有差异的列需另行说明。
 
 ### DUO 下游检测
+
+使用 `python -u finish.py --rank` 单独接续 `anchor_rank` 的五库评价，按域等待 `joint`，与下方的三组对比度校正共享数据集级任务锁。检测训练会优先等待其余已排队且仍可能达标的方案。
 
 运行 `python -u finish.py --anchors` 可在各域联合模型训练完毕后自动评价三种对比度校正。各组按训练域独立拟合参考统计量。在单次联合推理和原四视图两套方案都无法达标时，依次考虑 `anchor_single`、`anchor_clip` 和 `anchor_all`。仅为仍可能达标的方案导出该方案的 DUO 输入并训练检测器。所有候选均按各自完整结果计分。
 
