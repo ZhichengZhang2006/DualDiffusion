@@ -14,7 +14,7 @@ from water import WaterStudent
 from views import Views
 from phase import PhaseStudent
 from equivariant import AlignedStudent
-from anchors import AnchorStudent
+from anchors import AnchorStudent, SingleAnchor
 
 
 @torch.no_grad()
@@ -34,6 +34,8 @@ def measure(mode, device):
         cls = AlignedStudent
     if mode in ('anchor_clip', 'anchor_all'):
         cls = AnchorStudent
+    if mode == 'anchor_single':
+        cls = SingleAnchor
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

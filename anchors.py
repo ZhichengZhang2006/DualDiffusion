@@ -30,25 +30,35 @@ def scales(parts):
 
 
 class AnchorStudent(BandStudent):
+    single = False
+
     def __init__(self):
         super().__init__()
         self.register_buffer('anchor', torch.ones(1, 4, 1, 1))
         self.register_buffer('limits', torch.tensor([.12, .22, .18, .13]).view(1, 4, 1, 1))
 
     def forward(self, x):
-        u = torch.cat([x, x.flip(-1), x.flip(-2), x.flip((-1, -2))])
-        a, b, c, d = super().forward(u).chunk(4)
-        views = torch.stack([a, b.flip(-1), c.flip(-2), d.flip((-1, -2))])
-        s = views.mean(0).clamp(0, 1)
+        if self.single:
+            s = super().forward(x).clamp(0, 1)
+            noise = 0.
+        else:
+            u = torch.cat([x, x.flip(-1), x.flip(-2), x.flip((-1, -2))])
+            a, b, c, d = super().forward(u).chunk(4)
+            views = torch.stack([a, b.flip(-1), c.flip(-2), d.flip((-1, -2))])
+            s = views.mean(0).clamp(0, 1)
+            noise = smooth((views-s.unsqueeze(0)).square().mean((0, 2)).unsqueeze(1), 5)
         parts = decompose(s)
         contrast = scales(parts)
         # Correct only weak bands. Limit each band separately to avoid large changes.
         ratio = ((self.anchor/contrast-1)*.5).clamp_min(0)
         g0, g1, g2, gc = torch.minimum(self.limits, ratio).chunk(4, 1)
-        noise = smooth((views-s.unsqueeze(0)).square().mean((0, 2)).unsqueeze(1), 5)
         energy = smooth((parts[1]+parts[2]).square(), 5)
         trust = energy/(energy+noise+.00015)
         return s + g0*parts[0]+trust*(g1*parts[1]+g2*parts[2])+gc*parts[3]
+
+
+class SingleAnchor(AnchorStudent):
+    single = True
 
 
 @torch.no_grad()
@@ -65,14 +75,15 @@ def fit(domain, modes):
     stats = torch.cat([scales(decompose(images.float()/255)) for images in refs.split(8)])
     del data, refs
     state = load(root/'joint/best.pt')
-    net = AnchorStudent().eval().to(memory_format=torch.channels_last)
-    net.load_state_dict(dict(state['net'], anchor=net.anchor, limits=net.limits))
     for mode in modes:
         out = root/mode
         out.mkdir(exist_ok=True)
         if (out/'test.json').exists():
             continue
-        group = stats[selected] if mode == 'anchor_clip' else stats
+        cls = SingleAnchor if mode == 'anchor_single' else AnchorStudent
+        net = cls().eval().to(memory_format=torch.channels_last)
+        net.load_state_dict(dict(state['net'], anchor=net.anchor, limits=net.limits))
+        group = stats if mode == 'anchor_all' else stats[selected]
         net.anchor.copy_(group.median(0, keepdim=True).values)
         cfg = dict(domain=domain, mode=mode, parent=state['step'], n=len(group),
                    total=n, anchor=net.anchor.flatten().tolist(), limits=net.limits.flatten().tolist())
@@ -88,9 +99,13 @@ def fit(domain, modes):
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('domain')
+    p.add_argument('--mode', choices=['anchor_clip', 'anchor_all', 'anchor_single'])
+    p.add_argument('--include-single', action='store_true')
     p.add_argument('--score', action='store_true')
     args = p.parse_args()
-    modes = ['anchor_clip', 'anchor_all']
+    modes = [args.mode] if args.mode else ['anchor_clip', 'anchor_all']
+    if args.include_single and 'anchor_single' not in modes:
+        modes.append('anchor_single')
     with open(ROOT/args.domain/'anchors.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         fit(args.domain, modes)

@@ -41,7 +41,7 @@ def eligible(rows):
     return first+remaining >= 15 and top3+remaining >= 30
 
 
-def finish(mode):
+def finish(mode, earlier=()):
     targets = read(ROOT/'thresholds.json')
     if not targets:
         raise RuntimeError('Supply local ranking thresholds before starting the final queue')
@@ -83,17 +83,17 @@ def finish(mode):
             print('Prioritize the next enhancement candidate. Even four DUO wins would give',
                   first+4, 'first and', top3+4, 'top three.', flush=True)
             return
-        if mode == 'views':
-            single = score(ROOT, 'joint', targets)
-            if eligible(single):
-                if len(single) == 37:
-                    print('Single-pass method already attained the ranking target.', flush=True)
+        if earlier:
+            feasible = [score(ROOT, prev, targets) for prev in earlier]
+            if any(eligible(previous) for previous in feasible):
+                if any(len(previous) == 37 and eligible(previous) for previous in feasible):
+                    print('A preceding method already attained the ranking target.', flush=True)
                     return
                 time.sleep(60)
                 continue
-            if not (ROOT/'DUO/views/export.json').exists():
-                if not gpu_slot(['duo_data.py', '--mode', 'views', '--device', 'cuda'],
-                                'DUO/views_export.log'):
+            if not (ROOT/'DUO'/mode/'export.json').exists():
+                if not gpu_slot(['duo_data.py', '--mode', mode, '--device', 'cuda'],
+                                'DUO/'+mode+'_export.log'):
                     time.sleep(30)
                 continue
         if not (ROOT/'DUO'/mode/'export.json').exists():
@@ -103,9 +103,26 @@ def finish(mode):
             time.sleep(30)
 
 
+def compare_anchors():
+    modes = ('anchor_single', 'anchor_clip', 'anchor_all')
+    print(time.ctime(), 'Waiting for joint weights for reference calibration', flush=True)
+    while not (ROOT/'STOP').exists():
+        for domain in DOMAINS:
+            if marker(domain, 'joint').exists() and not all(marker(domain, m).exists() for m in modes):
+                run(['anchors.py', domain, '--include-single', '--score'], domain+'/anchors.log')
+        if all(marker(d, m).exists() for d in DOMAINS for m in modes):
+            break
+        time.sleep(60)
+    for i, mode in enumerate(modes):
+        finish(mode, ('joint', 'views')+modes[:i])
+
+
 if __name__ == '__main__':
-    variant = 'views' if '--views' in sys.argv else 'joint'
-    name = 'finish_views.lock' if variant == 'views' else 'finish.lock'
+    variant = 'anchors' if '--anchors' in sys.argv else ('views' if '--views' in sys.argv else 'joint')
+    name = 'finish.lock' if variant == 'joint' else 'finish_'+variant+'.lock'
     with open(ROOT/name, 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        finish(variant)
+        if variant == 'anchors':
+            compare_anchors()
+        else:
+            finish(variant, ('joint',) if variant == 'views' else ())

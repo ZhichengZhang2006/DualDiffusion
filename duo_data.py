@@ -72,6 +72,7 @@ def export(mode, domain, device):
     import numpy as np
     from bands import BandStudent
     from views import Views
+    from anchors import AnchorStudent, SingleAnchor
     from fit import load, write
     from queue_jobs import idle
     if device == 'cuda' and not idle():
@@ -81,7 +82,9 @@ def export(mode, domain, device):
     out = ROOT/mode
     out.mkdir(exist_ok=True)
     ckpt = load(Path('runs')/domain/mode/'best.pt')
-    model = (Views() if mode == 'views' else BandStudent()).eval().to(device)
+    cls = {'views': Views, 'anchor_clip': AnchorStudent, 'anchor_all': AnchorStudent,
+           'anchor_single': SingleAnchor}.get(mode, BandStudent)
+    model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
     model.load_state_dict(ckpt['net'])
@@ -102,7 +105,7 @@ def export(mode, domain, device):
         if a is None:
             raise OSError(path)
         return cv2.resize(a, (SIZE, SIZE), interpolation=cv2.INTER_AREA)[:, :, ::-1]
-    batch = 4 if device == 'cuda' and mode != 'views' else 1
+    batch = 4 if device == 'cuda' and mode in ('joint', 'bands', 'anchor_single') else 1
     with ThreadPoolExecutor(4) as pool, torch.inference_mode():
         for i in range(0, len(pending), batch):
             photos, targets = zip(*pending[i:i+batch])
@@ -125,7 +128,7 @@ def export(mode, domain, device):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser()
-    p.add_argument('--mode', choices=['joint', 'bands', 'views'])
+    p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all', 'anchor_single'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()
