@@ -101,9 +101,10 @@ def fit(domain, mode, device='cuda'):
     if not teacher:
         val = load(base/'val.pt')['images']
     distill = not start_stage and mode != 'paired'
-    local = mode in ('local', 'local_clip')
+    local = mode in ('local', 'local_clip', 'feather')
     if distill:
-        cache = load(base/('local.pt' if local else 'targets.pt'))
+        record = 'feather.pt' if mode == 'feather' else ('local.pt' if local else 'targets.pt')
+        cache = load(base/record)
         if not torch.equal(cache['index'], aux.cpu()):
             raise ValueError('Auxiliary order changed')
         if local:

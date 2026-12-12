@@ -16,7 +16,7 @@ def render():
              '选择计数只来自辅助训练集。', '',
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
-    for d, m, _ in jobs():
+    for d, m, _ in list(jobs()) + [(d, 'feather', []) for d in DOMAINS]:
         if m in ('targets', 'local_targets'):
             continue
         root = ROOT/d/m
@@ -50,12 +50,20 @@ def render():
             lines.append(f"- {d} 有 {r['images']}/{r['n']} 张图存在可用区域，共 "
                          f"{r['accepted']}/{r['cells']} 个区域（{100*r['accepted']/r['cells']:.2f}%）。"
                          f"各频带计数 {r['per_band']}，双侧 CLIP 变化非负的有 {r['clip_nonnegative']} 张。")
+        soft = read(ROOT/d/'feather.json')
+        if soft:
+            lines.append(f"- {d} 渐变边界保留 {soft['cells']} 个区域。对同样的 {soft['images']} 张图，"
+                         f"双侧语义评分非负的数量由 {soft['old_nonnegative_on_common']} "
+                         f"变为 {soft['nonnegative']}，其中 {soft['improved']} 张评分提高。"
+                         f"学生端可用区域的 MAE 改善量之和由 {soft['previous_total_student_gain']:.3f} "
+                         f"变为 {soft['total_student_gain']:.3f}。")
     skipped = [f'{d}/{m}' for d, m, _ in jobs() if (ROOT/d/(m+'.skipped')).exists()]
     if skipped:
         lines += ['', '以下组无可用修正，未训练，也未填入其他组分数。', '', ', '.join(skipped)]
     lines += ['', '## 等预算对照', '']
     for d in DOMAINS:
-        for ref, arm in [('paired', 'guided'), ('paired', 'local_clip'), ('local', 'local_clip')]:
+        for ref, arm in [('paired', 'guided'), ('paired', 'local_clip'), ('local', 'local_clip'),
+                         ('local_clip', 'feather')]:
             base, guided = [read(marker(d, k)) for k in [ref, arm]]
             if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
                 continue

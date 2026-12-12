@@ -9,3 +9,4 @@
 !queue_jobs.py
 !report.py
 !local_transfer.py
+!feather.py

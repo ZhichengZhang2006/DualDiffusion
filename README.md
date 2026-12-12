@@ -26,6 +26,8 @@
 
 队列会依次准备同域的整图目标和局部目标。需要单独生成局部目标时，执行 `python local_transfer.py UIEB --device cpu`。随后可以运行 `python fit.py UIEB local_clip`。GPU 忙时，继续训练组支持追加 `--cpu`，在同一目录运行的 GPU 队列会等设备空闲时通知 CPU 保存当前步再接手。各组使用统一的预生成批次和几何变换。CPU 使用 FP32，GPU 训练使用 BF16 混合精度，实际切换记录在各组的 `devices.jsonl`，不同设备上的舍入可能影响结果。
 
+可选的 `python feather.py UIEB` 在原有掩码内将边缘的修正逐渐减弱，再用相同的 0.002 门槛筛选。记录两种方案共有图像上的语义得分变化和全部保留区域的像素收益。区域数量和修正幅度也会改变，无法仅凭这项对照推断接缝是语义变化的唯一原因。需要评价训练效果时使用 `python fit.py UIEB feather`。
+
 ### 环境和命令
 
 在两台节点共享的同一个工作目录下运行。需要 CUDA、支持 BF16 的 PyTorch 环境，并将公开的 [OpenAI CLIP](https://github.com/openai/CLIP) ViT-B/32 权重放到 `assets/ViT-B-32.pt`。每个数据集采用 `$UIE_DATA/<domain>/{train,val,test}/{input,GT}`，图片按文件主名对应。训练和配对测试均为 256×256 整图。
