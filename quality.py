@@ -14,13 +14,15 @@ from fit import load, write
 from net import Student
 from colour import ColourStudent
 from bands import BandStudent
+from water import WaterStudent
+from views import Views
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
 BASE = ROOT.resolve()
 IMAGES = DATA.resolve()
 METRICS = Path(os.environ.get('MAMBACUE_DIR', '/home/user/MambaCue')).resolve()
-MODES = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands', 'joint']
+MODES = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands', 'joint', 'water', 'water_pair']
 
 
 def samples(group):
@@ -48,6 +50,10 @@ def evaluate(folder, group, path):
     cls = ColourStudent if folder.name in ('colour', 'colour_pair') else Student
     if folder.name in ('bands', 'joint'):
         cls = BandStudent
+    if folder.name in ('water', 'water_pair'):
+        cls = WaterStudent
+    if folder.name == 'views':
+        cls = Views
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

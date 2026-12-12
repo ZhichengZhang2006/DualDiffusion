@@ -17,7 +17,7 @@ def render():
              '选择计数只来自辅助训练集。', '',
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
-    extra = [(d, m, []) for d in DOMAINS for m in ('feather', 'colour', 'colour_pair', 'bands', 'joint')]
+    extra = [(d, m, []) for d in DOMAINS for m in ('feather', 'colour', 'colour_pair', 'bands', 'joint', 'water', 'water_pair', 'views')]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
             continue
@@ -31,7 +31,8 @@ def render():
         else:
             values = ['—']*5
         backend = p.get('device', 'cuda')
-        lines.append('| ' + ' | '.join(map(str, [d, m+' ('+backend+')', f"{p['step']}/{p['steps']}", *values])) + ' |')
+        steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
+        lines.append('| ' + ' | '.join(map(str, [d, m+' ('+backend+')', steps, *values])) + ' |')
     lines += ['', '## 扩散修正的迁移情况', '',
               '三个计数按低频、高频、完整修正排列。反转指教师 MAE 降低超过 0.002，'
               '而学生 MAE 增加超过 0.002。guided 使用独立的投影和语义筛选规则。', '']
@@ -65,7 +66,7 @@ def render():
     lines += ['', '## 等预算对照', '']
     for d in DOMAINS:
         for ref, arm in [('paired', 'guided'), ('paired', 'local_clip'), ('local', 'local_clip'),
-                         ('local_clip', 'feather'), ('colour_pair', 'colour')]:
+                         ('local_clip', 'feather'), ('colour_pair', 'colour'), ('water_pair', 'water')]:
             base, guided = [read(marker(d, k)) for k in [ref, arm]]
             if not base or not guided or not (base['hw'] == guided['hw'] == [256, 256]):
                 continue

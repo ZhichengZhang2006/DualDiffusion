@@ -57,7 +57,12 @@ def metric(root, mode, entry):
     group, key = entry['group'], entry['key']
     if group == 'DUO':
         row = read(root/'DUO'/mode/'metrics.json')
-        if row.get('hw') == [640, 640] and row.get('epoch') == 300 and row.get('split') == 'test':
+        src = row.get('source', {})
+        checkpoint = read(root/'UIEB'/mode/'test.json')
+        if (row.get('hw') == [640, 640] and row.get('epoch') == 300 and row.get('split') == 'test'
+                and row.get('seed') == 0 and row.get('n') == 1111 and row.get('mode') == mode
+                and src.get('domain') == 'UIEB' and src.get('mode') == mode
+                and checkpoint and src.get('step') == checkpoint.get('step')):
             return row.get(key)
         return None
     domain = {'C60':'UIEB', 'U45':'UIEB', 'Efficiency':'UIEB', 'UFO-120':'UFO',
@@ -102,7 +107,7 @@ def report(root):
     targets = read(root/'thresholds.json')
     if not targets:
         return []
-    modes = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands', 'joint']
+    modes = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands', 'joint', 'water', 'water_pair', 'views']
     lines = ['## UIE-data 排名', '',
              '单个方案独立插入工作簿主表。重复的效率列统一按 Sheet4 计算。排除消融表和原始图行，'
              '同分排在已有值之后，缺测项不计胜。DUO 使用 640×640，其余测试使用 256×256。'

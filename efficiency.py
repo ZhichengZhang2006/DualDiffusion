@@ -10,6 +10,8 @@ from pairs import ROOT
 from net import Student
 from colour import ColourStudent
 from bands import BandStudent
+from water import WaterStudent
+from views import Views
 
 
 @torch.no_grad()
@@ -19,6 +21,10 @@ def measure(mode, device):
     cls = ColourStudent if mode in ('colour', 'colour_pair') else Student
     if mode in ('bands', 'joint'):
         cls = BandStudent
+    if mode in ('water', 'water_pair'):
+        cls = WaterStudent
+    if mode == 'views':
+        cls = Views
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
