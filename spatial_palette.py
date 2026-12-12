@@ -139,9 +139,18 @@ class TextureRGB(Texture):
     parent = PaletteRGB.parent
 
 
+class TextureViews(Texture):
+    """Average aligned flip predictions to suppress orientation-dependent artifacts."""
+    def forward(self, x):
+        y = super().forward(x)
+        for dims in [(-1,), (-2,), (-1, -2)]:
+            y = y+super().forward(x.flip(dims)).flip(dims)
+        return .25*y
+
+
 SPATIAL = {'spatial_rank': SpatialPalette, 'spatial_rgb': SpatialRGB}
 PRESERVE = {'preserve_rank': Preserve, 'preserve_rgb': PreserveRGB,
-            'texture_rank': Texture, 'texture_rgb': TextureRGB}
+            'texture_rank': Texture, 'texture_rgb': TextureRGB, 'texture_views': TextureViews}
 SOURCES = {'spatial_rank': 'palette_rank', 'spatial_rgb': 'palette_rgb'}
 
 

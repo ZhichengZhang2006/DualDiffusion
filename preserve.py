@@ -16,7 +16,7 @@ def evaluate(root, mode):
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
-    source = 'spatial_'+mode.split('_')[-1]
+    source = 'spatial_rgb' if mode.endswith('_rgb') else 'spatial_rank'
     state = load(root/source/'best.pt')
     model = PRESERVE[mode]().eval().to(memory_format=torch.channels_last)
     model.load_state_dict(state['net'])

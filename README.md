@@ -150,6 +150,8 @@ UIEB 额外比较直接学习教师最终图、无条件完整修正、教师单
 
 还可以运行 `python preserve.py UIEB texture_rank` 和 `python preserve.py LSUI texture_rgb`。在保持局部对比度的基础上，用原图和增强图亮度高频分量的局部相关性控制增强幅度，抑制弱响应、方向不一致和已经很强的边缘。两组均复用对应的空间校正权重，按完整图像独立测试。
 
+使用 `python preserve.py UIEB texture_views` 单独比较四种翻转方向的对齐平均。原图、水平翻转、垂直翻转和双向翻转依次通过同一组权重。最终输出只裁剪一次。计算量按四次前向累计，参数只计一份。
+
 跨域扩展时在 CPU 节点启动 `python -u finish.py --texture-cpu`，在主 GPU 队列节点启动 `python -u finish.py --texture`。前者在各域的 palette_rank 完成后训练本域的空间校正头并测试 texture_rank，后者等待五个域完成，独立测量效率并按下文条件判断是否启动 DUO。若有域的 palette_rank 校正无效，依赖该权重的队列停止。
 
 ### 虚拟 GPU 交接
