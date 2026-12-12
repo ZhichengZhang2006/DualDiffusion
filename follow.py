@@ -41,7 +41,12 @@ def advance():
             run('train_bands.py', domain)
         if not (folder/'colour_pair/test.json').exists():
             run('train_colour.py', domain, '--mode', 'colour_pair')
-    for mode in ('colour', 'colour_pair', 'bands'):
+    if '--joint' in sys.argv:
+        if not (ROOT/'UIEB/joint/resources.json').exists() and (ROOT/'UIEB/joint/test.json').exists():
+            run('efficiency.py', 'joint')
+        if any(not (ROOT/d/'joint/test.json').exists() for d in DOMAINS):
+            pending = True
+    for mode in ('colour', 'colour_pair', 'bands', 'joint'):
         tasks = [('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
                  ('EUVP-d', 'extra'), ('EUVP-s', 'extra')]
         if any((ROOT/d/mode/'test.json').exists() and not (ROOT/d/mode/(group+'.json')).exists()

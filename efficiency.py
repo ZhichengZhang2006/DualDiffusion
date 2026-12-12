@@ -17,7 +17,7 @@ def measure(mode, device):
     folder = ROOT/'UIEB'/mode
     ckpt = load(folder/'best.pt')
     cls = ColourStudent if mode in ('colour', 'colour_pair') else Student
-    if mode == 'bands':
+    if mode in ('bands', 'joint'):
         cls = BandStudent
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])

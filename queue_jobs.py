@@ -22,7 +22,7 @@ def marker(d, mode):
     return ROOT/d/mode/('complete.json' if mode == 'teacher' else 'test.json')
 
 
-def jobs():
+def jobs(joint=False):
     for d in DOMAINS:
         yield d, 'student', []
         yield d, 'teacher', []
@@ -30,6 +30,8 @@ def jobs():
         yield d, 'targets', ['student', 'teacher']
         yield d, 'local_targets', ['targets']
         yield d, 'local_clip', ['local_targets']
+        if joint:
+            yield d, 'joint', ['bands', 'local_targets']
         if d == 'UIEB':
             yield d, 'local', ['local_targets']
         yield d, 'guided', ['targets']
@@ -57,7 +59,7 @@ def main():
             time.sleep(15)
             continue
         pending = False
-        for d, mode, dependencies in jobs():
+        for d, mode, dependencies in jobs(joint='--joint' in sys.argv):
             done = marker(d, mode)
             skipped = ROOT/d/(mode+'.skipped')
             if done.exists() or skipped.exists():
@@ -93,7 +95,9 @@ def main():
                     if json.loads((ROOT/d/'local.json').read_text())['accepted'] == 0:
                         skipped.write_text('No cells accepted')
                         continue
-                if mode == 'local_targets':
+                if mode == 'joint':
+                    args = ['joint.py', d]
+                elif mode == 'local_targets':
                     args = ['local_transfer.py', d, '--device', 'cuda', '--scheduled']
                 else:
                     args = ['transfer.py', d] if mode == 'targets' else ['fit.py', d, mode]

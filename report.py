@@ -17,7 +17,7 @@ def render():
              '选择计数只来自辅助训练集。', '',
              '| 训练域 | 组别 | 训练步数 | 选中步数 | 测试图 | PSNR ↑ | SSIM ↑ | MSE ↓ |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
-    extra = [(d, m, []) for d in DOMAINS for m in ('feather', 'colour', 'colour_pair', 'bands')]
+    extra = [(d, m, []) for d in DOMAINS for m in ('feather', 'colour', 'colour_pair', 'bands', 'joint')]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
             continue

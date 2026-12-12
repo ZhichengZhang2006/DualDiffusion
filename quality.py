@@ -20,7 +20,7 @@ from queue_jobs import DOMAINS
 BASE = ROOT.resolve()
 IMAGES = DATA.resolve()
 METRICS = Path(os.environ.get('MAMBACUE_DIR', '/home/user/MambaCue')).resolve()
-MODES = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands']
+MODES = ['student', 'paired', 'local_clip', 'guided', 'local', 'feather', 'colour', 'colour_pair', 'bands', 'joint']
 
 
 def samples(group):
@@ -46,7 +46,7 @@ def ranker():
 def evaluate(folder, group, path):
     from utils.metrics import Evaluator, getUIQM, getUCIQE
     cls = ColourStudent if folder.name in ('colour', 'colour_pair') else Student
-    if folder.name == 'bands':
+    if folder.name in ('bands', 'joint'):
         cls = BandStudent
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
