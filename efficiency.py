@@ -73,6 +73,9 @@ def measure(mode, device):
     if mode == 'luma_diff':
         from luma_diffusion import LumaDiffusion
         cls = LumaDiffusion
+    if mode == 'edge_budget':
+        from edge_budget import EdgeBudget
+        cls = EdgeBudget
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

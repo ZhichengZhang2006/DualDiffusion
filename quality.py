@@ -102,6 +102,9 @@ def evaluate(folder, group, path):
     if folder.name == 'luma_diff':
         from luma_diffusion import LumaDiffusion
         cls = LumaDiffusion
+    if folder.name == 'edge_budget':
+        from edge_budget import EdgeBudget
+        cls = EdgeBudget
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

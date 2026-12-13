@@ -23,7 +23,7 @@ def render():
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                'region_diff', 'region_guard', 'edge_clip', 'luma_diff')
+                'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -42,7 +42,7 @@ def render():
         backend = p.get('device', 'cuda')
         steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
         if m.startswith(('preserve_', 'texture_')) or m in (
-                'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard'):
+                'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard', 'edge_budget'):
             steps = '沿用 '+p['source']
         if m.startswith('anchor_'):
             steps = f"{p['steps']} 张参考图"
@@ -121,6 +121,23 @@ def render():
                   '后三项是各自相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
                   '| 训练域 | 方案 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线或空间强度 | ΔPSNR | ΔSSIM | ΔMSE |',
                   '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']
+    comparisons = []
+    for d in DOMAINS:
+        row = read(ROOT/d/'edge_budget/changes.json')
+        base = read(marker(d, 'edge_clip'))
+        test = read(marker(d, 'edge_budget'))
+        if not (row and base and test and row['step'] == base['step'] == test['step']
+                and row['n'] == base['n'] == test['n'] and base['hw'] == test['hw'] == [256, 256]):
+            continue
+        comparisons.append(f"| {d} | {row['improved']}/{row['n']} | {row['mean_rms']:.3f} | "
+                           f"{row['max_rms']:.3f} | {row['psnr_delta']:+.5f} | "
+                           f"{test['ssim']-base['ssim']:+.6f} | {row['mse_delta']:+.3f} |")
+    if comparisons:
+        lines += ['## 限制对比度修正幅度后的配对变化', '',
+                  'edge_budget 相对同权重 edge_clip，改动 RMS 使用 0–255 的 RGB 单位。'
+                  'PSNR 和 MSE 的差值在同一次 CPU 推理中逐图计算。SSIM 为两次独立测试的均值之差。', '',
+                  '| 域 | MSE 降低的图 | 平均改动 RMS | 最大改动 RMS | ΔPSNR | ΔSSIM | ΔMSE |',
+                  '|---|---:|---:|---:|---:|---:|---:|', *comparisons, '']
     duo = read(ROOT/'DUO/splits.json')
     if duo:
         counts = duo['images']

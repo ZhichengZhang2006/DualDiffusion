@@ -10,7 +10,8 @@ VIEWS = '--views' in sys.argv
 REGION = '--region' in sys.argv
 GUARD = '--guard' in sys.argv
 LUMA = '--luma' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA)) > 1:
+BUDGET = '--budget' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -26,6 +27,9 @@ if GUARD:
 if LUMA:
     MODE, PREFIX = 'luma_diff', 'luma'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard')
+if BUDGET:
+    MODE = PREFIX = 'edge_budget'
+    PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
 TAGS = (('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
         ('EUVP-s', 'extra'), ('EUVP-d', 'extra'))
 
@@ -36,17 +40,26 @@ def evaluate_variant(domain, source):
     from pairs import save
     from scene_clip import SceneViews
     from region_diffusion import RegionGuard
+    from edge_budget import EdgeBudget, compare
     setup()
     torch.set_num_threads(2)
     folder = ROOT/domain/MODE
     folder.mkdir(exist_ok=True)
     parent = load(ROOT/domain/source/'best.pt')
-    net = (RegionGuard if GUARD else SceneViews)().eval().to(memory_format=torch.channels_last)
+    cls = {'region_guard': RegionGuard, 'scene_views': SceneViews, 'edge_budget': EdgeBudget}[MODE]
+    net = cls().eval().to(memory_format=torch.channels_last)
     net.load_state_dict(parent['net'])
     save(parent, folder/'best.pt')
     write(dict(step=parent['step'], steps=parent['step'], device='cpu', source=source),
           folder/'progress.json')
-    result = dict(step=parent['step'], **measure(net, load(ROOT/domain/'test.pt')['images']))
+    images = load(ROOT/domain/'test.pt')['images']
+    if BUDGET:
+        scores, changes = compare(net, images)
+        write(dict(source=source, step=parent['step'], **changes), folder/'changes.json')
+        print(domain, MODE, changes, flush=True)
+    else:
+        scores = measure(net, images)
+    result = dict(step=parent['step'], **scores)
     write(result, folder/'test.json')
     print(domain, MODE, result, flush=True)
 
@@ -54,8 +67,9 @@ def evaluate_variant(domain, source):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
-            if VIEWS or GUARD:
-                source = 'region_diff' if GUARD else 'scene_clip'
+            if VIEWS or GUARD or BUDGET:
+                source = {'scene_views': 'scene_clip', 'region_guard': 'region_diff',
+                          'edge_budget': 'edge_clip'}[MODE]
                 if marker(d, source).exists() and not marker(d, MODE).exists():
                     evaluate_variant(d, source)
                 continue

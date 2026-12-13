@@ -265,6 +265,14 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在共享 CPU 节点分别运行 `python -u train_scene.py --luma UIEB LSUI UFO EUVP-d EUVP-s` 与 `python -u scene_queue.py --luma --cpu`。前者每域训练 5,600 步，断点放在 `luma_fit`。后者补齐独立测试与额外指标。待各域测试、前置时延测量齐备且 GPU 空闲后运行 `python -u scene_queue.py --luma`。
 
+### 约束增强前后的改动幅度
+
+`edge_budget` 使用同域 `edge_clip` 的完整权重。它只加强原图和恢复结果中同号的局部亮度细节，对弱响应与高能边缘降低增益。亮度拉伸集中在分布两端，色度变化以整图平均色度为中心。色度增益还取决于训练集参考图的 CLIP 与频带联合排名统计。
+
+逐图计算候选改动在 RGB 三通道上的均方根，用原图描述符相对训练分布的距离把上限设在 1.5 到 3.5 个灰阶之间。这个预设范围约束整张图的平均改动，单个像素的变化可以更大。候选图与原始增强结果在同一次 CPU 推理中计算，`changes.json` 记录逐图 MSE 下降的数量、平均误差变化及改动幅度。独立测试分数、资源、时延与补充指标按各自版本统计。
+
+在共享 CPU 节点运行 `python -u scene_queue.py --budget --cpu`，每域在 `edge_clip/test.json` 就绪后自动接续。前置测时和本组五域测试完成且 GPU 空闲后运行 `python -u scene_queue.py --budget`。这组试验考察三种改动与幅度限制的共同作用。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
