@@ -355,6 +355,12 @@ python -u scene_queue.py --refine --cpu
 
 在运行 `render_pairs.py` 的同时，可运行 `python -u train_projection.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --projection --cpu`。五域及前序时延完成、GPU 空闲后运行 `python -u scene_queue.py --projection`。
 
+### 在实际恢复误差上训练条件扩散
+
+`error_diffusion` 使用同域冻结的 `pyramid_detail` 和配对参考图，在 8×8 网格上学习剩余 RGB 偏差。条件包含输入与当前输出的局部统计量、两者之差及 CLIP 监督的场景编码。将误差分为全局偏色和零均值空间分量，分别按 0.05 和 0.032 归一化后加噪。使用速度预测和两步确定性恢复误差共同训练，推理从噪声均值出发。验证集根据整图裁剪前的 PSNR 与 MSE 选择两项修正强度，允许任一项或全部关闭。最终评价使用完整的 FP32 整图推理。
+
+在 CPU 节点与 `render_pairs.py` 配套运行 `python -u train_error.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --error --cpu`。每域 3,600 步。五域测试和前序时延齐备、GPU 空闲后运行 `python -u scene_queue.py --error`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

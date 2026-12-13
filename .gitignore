@@ -67,3 +67,5 @@
 !train_refine.py
 !tone_projection.py
 !train_projection.py
+!error_diffusion.py
+!train_error.py
