@@ -39,18 +39,20 @@ def choose(net, stats):
                 delta_psnr=float(dp[i].mean()), delta_mse=float(dm[i]), structure_cost=float(ds[i]))
 
 
-def run(root):
+def run(root, support=False):
     setup()
     torch.set_num_threads(2)
-    out = root/'relief_path'
+    out = root/('support_path' if support else 'relief_path')
     out.mkdir(exist_ok=True)
-    model = ReliefPath().eval().to(memory_format=torch.channels_last)
+    from support_path import SupportPath
+    model = (SupportPath() if support else ReliefPath()).eval().to(memory_format=torch.channels_last)
     if not (out/'best.pt').exists():
         if not (out/'detail.pt').exists():
-            parent = load(root/'flow_prior/best.pt')
+            source = 'relief_path' if support else 'flow_prior'
+            parent = load(root/source/'best.pt')
             model.load_state_dict(dict(model.state_dict(), **parent['net']))
-            info = model.learn_detail(root)
-            write(dict(seed=SEED, parent='flow_prior', domain=root.name, **info), out/'config.json')
+            info = model.learn_support(root) if support else model.learn_detail(root)
+            write(dict(seed=SEED, parent=source, domain=root.name, **info), out/'config.json')
             print(root.name, 'detail fit', info, flush=True)
             save(model.state_dict(), out/'detail.pt')
         else:
@@ -70,15 +72,17 @@ def run(root):
 
 
 if __name__ == '__main__':
-    with open(ROOT/'train_relief.lock', 'a') as lock:
+    support = '--support' in sys.argv
+    source, mode = ('relief_path', 'support_path') if support else ('flow_prior', 'relief_path')
+    with open(ROOT/('train_support.lock' if support else 'train_relief.lock'), 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pending = [ROOT/d for d in sys.argv[1:] if not (ROOT/d/'relief_path/test.json').exists()]
+        pending = [ROOT/d for d in sys.argv[1:] if d != '--support' and not (ROOT/d/mode/'test.json').exists()]
         while pending and not (ROOT/'STOP').exists():
             for root in pending.copy():
                 if (ROOT/'STOP').exists():
                     break
-                if (root/'flow_prior/test.json').exists():
-                    run(root)
+                if (root/source/'test.json').exists():
+                    run(root, support)
                     pending.remove(root)
             if pending:
                 time.sleep(30)

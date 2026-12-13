@@ -31,6 +31,7 @@ MODELS = {
     'tail_path': ('tail', 'tail_path', 'TailPath'),
     'relief_path': ('relief', 'relief_path', 'ReliefPath'),
     'tide_path': ('tide', 'bridge_path', 'BridgePath'),
+    'support_path': ('support', 'support_path', 'SupportPath'),
 }
 
 

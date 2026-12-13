@@ -625,6 +625,18 @@ python -u scene_queue.py --tide --cpu
 python -u scene_queue.py --tide
 ```
 
+### 用相似场景估计各频段的恢复目标
+
+`support_path` 继承 `relief_path` 在各域学到的局部纹理预测器。训练阶段将输入图的两步去噪轨迹表示白化，聚成 96 组。每组用 CLIP 清晰度排名加权估计参考图的低频、中频、高频和色差能量。输入图决定分组，参考图只用来估计该组的目标值。
+
+推理时，从最相近的六组估计当前场景的目标。如果输入与各组中心都相距较远，则更多采用全体训练参考图的统计量。只对能量不足的频段补偿，并根据输入与输出的边缘相关性控制纹理强度。验证阶段联合选择局部修正、频段补偿和梯度恢复系数。新增的组中心、能量和距离范围共 9410 个 FP32 数值，作为统计量随模型保存，不计入 PyTorch 可训练参数量。部署成本还包括这些数据的存储和近邻检索。
+
+```bash
+python -u train_relief.py --support UIEB EUVP-d LSUI UFO EUVP-s
+python -u scene_queue.py --support --cpu
+python -u scene_queue.py --support
+```
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
