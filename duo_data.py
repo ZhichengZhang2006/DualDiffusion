@@ -123,7 +123,7 @@ def export(mode, domain, device):
     if mode == 'spectral_detail':
         from spectral_detail import SpectralDetail
         cls = SpectralDetail
-    if mode == 'offset_detail':
+    if mode in ('offset_detail', 'offset_fit'):
         from spectral_detail import OffsetDetail
         cls = OffsetDetail
     model = cls().eval().to(device)
@@ -175,7 +175,7 @@ if __name__ == '__main__':
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                                       'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
-                                      'coupled_diff', 'spectral_detail', 'offset_detail'])
+                                      'coupled_diff', 'spectral_detail', 'offset_detail', 'offset_fit'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

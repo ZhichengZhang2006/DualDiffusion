@@ -8,7 +8,7 @@ from torch.nn import functional as F
 
 from fit import SEED, load, setup, write, measure
 from pairs import ROOT, save
-from spectral_detail import SpectralDetail, context, inputs, moments, objective, split
+from spectral_detail import OffsetDetail, SpectralDetail, context, inputs, moments, objective, split
 
 STEPS = 4200
 
@@ -88,7 +88,7 @@ def train(root, net):
 
 
 @torch.inference_mode()
-def select(net, images):
+def select(net, images, original=None):
     totals = []
     for batch in images.split(4):
         x, y = batch.float().div_(255).unbind(1)
@@ -112,7 +112,37 @@ def select(net, images):
     def row(j):
         return dict(strength=choices[j].tolist(), psnr=float(psnr[j]), mse=float(mse[j].mean()*65025),
                     detail_gain_db=float(gain[j]), score=float(score[j]))
-    return dict(parent=row(0), selected_before_clip=row(idx))
+    summary = dict(parent=row(0), selected_before_clip=row(idx))
+    if original is not None:
+        prior = int((choices-original).square().sum(1).argmin())
+        summary['fixed_before_clip'] = row(prior)
+    return summary
+
+
+def tune_offsets(root):
+    setup()
+    torch.set_num_threads(2)
+    out = root/'offset_fit'
+    out.mkdir(exist_ok=True)
+    if (out/'test.json').exists():
+        return
+    parent = load(root/'spectral_detail/best.pt')
+    net = OffsetDetail().eval().to(memory_format=torch.channels_last)
+    net.load_state_dict(parent['net'])
+    step = parent['step']
+    write(dict(seed=SEED, mode=out.name, domain=root.name, parent='spectral_detail',
+               parent_step=step), out/'config.json')
+    write(dict(step=step, steps=step, device='cpu', source='spectral_detail'), out/'progress.json')
+    if (out/'best.pt').exists() and (out/'validation.json').exists():
+        net.load_state_dict(load(out/'best.pt')['net'])
+    else:
+        summary = select(net, load(root/'val.pt')['images'], net.strength.clone())
+        print(root.name, 'offset validation', summary, flush=True)
+        write(summary, out/'validation.json')
+        save(dict(net=net.state_dict(), step=step), out/'best.pt')
+    result = dict(step=step, **measure(net, load(root/'test.pt')['images']))
+    write(result, out/'test.json')
+    print(root.name, 'offset test', result, flush=True)
 
 
 def main(root):
@@ -146,9 +176,10 @@ def main(root):
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:]:
+    tune = '--offset' in sys.argv
+    for name in (s for s in sys.argv[1:] if s != '--offset'):
         if (ROOT/'STOP').exists():
             break
-        with open(ROOT/name/'detail_fit.lock', 'a') as lock:
+        with open(ROOT/name/('offset_fit.lock' if tune else 'detail_fit.lock'), 'a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            main(ROOT/name)
+            (tune_offsets if tune else main)(ROOT/name)

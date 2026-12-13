@@ -98,7 +98,7 @@ class SpectralDetail(RegionDiffusion):
 
 class OffsetDetail(SpectralDetail):
     """Average four texture transforms without recomputing the RGB backbone."""
-    def forward(self, x):
+    def shifted(self, x):
         base = RegionDiffusion.forward(self, x).clamp(0, 1)
         scene = context(self, describe(x), regions(x))
         h, w = x.shape[-2:]
@@ -106,6 +106,19 @@ class OffsetDetail(SpectralDetail):
         def stack(v):
             return torch.cat([F.pad(v, (j, 8-j, i, 8-i), mode='reflect') for i, j in offsets])
         changes = self.changes(stack(x), stack(base), scene.repeat(len(offsets), 1))
+        return base, changes, offsets, h, w
+
+    def bands(self, x):
+        base, changes, offsets, h, w = self.shifted(x)
+        aligned = []
+        for band in changes:
+            edit = sum(v[:, :, i:i+h, j:j+w] for v, (i, j) in
+                       zip(band.chunk(len(offsets)), offsets))/len(offsets)
+            aligned.append(edit-edit.mean((2, 3), keepdim=True))
+        return base, aligned
+
+    def forward(self, x):
+        base, changes, offsets, h, w = self.shifted(x)
         residual = sum(s*v for s, v in zip(self.strength.unbind(), changes))
         edit = sum(v[:, :, i:i+h, j:j+w] for v, (i, j) in
                    zip(residual.chunk(len(offsets)), offsets))/len(offsets)

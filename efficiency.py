@@ -82,7 +82,7 @@ def measure(mode, device):
     if mode == 'spectral_detail':
         from spectral_detail import SpectralDetail
         cls = SpectralDetail
-    if mode == 'offset_detail':
+    if mode in ('offset_detail', 'offset_fit'):
         from spectral_detail import OffsetDetail
         cls = OffsetDetail
     net = cls().eval().to(device)

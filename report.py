@@ -24,7 +24,7 @@ def render():
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                 'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget', 'coupled_diff',
-                'spectral_detail', 'offset_detail')
+                'spectral_detail', 'offset_detail', 'offset_fit')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -45,7 +45,8 @@ def render():
         backend = p.get('device', 'cuda')
         steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
         if m.startswith(('preserve_', 'texture_')) or m in (
-                'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard', 'edge_budget', 'offset_detail'):
+                'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard', 'edge_budget',
+                'offset_detail', 'offset_fit'):
             steps = '沿用 '+p['source']
         if m.startswith('anchor_'):
             steps = f"{p['steps']} 张参考图"

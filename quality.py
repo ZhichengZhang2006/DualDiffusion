@@ -111,7 +111,7 @@ def evaluate(folder, group, path):
     if folder.name == 'spectral_detail':
         from spectral_detail import SpectralDetail
         cls = SpectralDetail
-    if folder.name == 'offset_detail':
+    if folder.name in ('offset_detail', 'offset_fit'):
         from spectral_detail import OffsetDetail
         cls = OffsetDetail
     model = cls().eval().to(memory_format=torch.channels_last)

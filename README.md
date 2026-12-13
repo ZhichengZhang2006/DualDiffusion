@@ -297,6 +297,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在 CPU 节点运行 `python -u scene_queue.py --offset --cpu`。各域 `spectral_detail` 测试完成后单独计算本组指标。待五域测试和前序时延均就绪且 GPU 空闲后运行 `python -u scene_queue.py --offset`。
 
+### 在移动分块后选择频带强度
+
+`offset_fit` 保持 `offset_detail` 的权重、四个起点与推理步骤。对各尺度的修正先裁回原图并去掉整图均值，再用这些实际修正计算验证集内积矩阵。在与 `spectral_detail` 相同的候选集合和评分准则下重新选择三个强度。记录固定强度和新强度对应的裁剪前验证值，独立测试只使用验证集选定的系数。
+
+在 CPU 节点运行 `python -u scene_queue.py --refit --cpu`，每域等待 `spectral_detail` 后自动执行 `train_detail.py --offset` 并补齐测试和资源统计。在对应的前序时延及本组五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --refit`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

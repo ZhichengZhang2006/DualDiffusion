@@ -14,7 +14,8 @@ BUDGET = '--budget' in sys.argv
 COUPLED = '--coupled' in sys.argv
 DETAIL = '--detail' in sys.argv
 OFFSET = '--offset' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET)) > 1:
+REFIT = '--refit' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -33,12 +34,15 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
-if DETAIL or OFFSET:
+if DETAIL or OFFSET or REFIT:
     MODE, PREFIX = 'spectral_detail', 'detail'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
-if OFFSET:
+if OFFSET or REFIT:
     MODE, PREFIX = 'offset_detail', 'offset'
     PARENTS += ('spectral_detail',)
+if REFIT:
+    MODE, PREFIX = 'offset_fit', 'refit'
+    PARENTS += ('offset_detail',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -81,6 +85,10 @@ def evaluate_variant(domain, source):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
+            if REFIT:
+                if marker(d, 'spectral_detail').exists() and not marker(d, MODE).exists():
+                    run(['train_detail.py', '--offset', d], d+'/'+MODE+'.log')
+                continue
             if DETAIL:
                 if (ROOT/d/'detail_fit/complete.json').exists() and not marker(d, MODE).exists():
                     run(['train_detail.py', d], d+'/'+MODE+'.log')
