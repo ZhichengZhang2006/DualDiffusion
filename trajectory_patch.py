@@ -34,7 +34,7 @@ class TrajectoryCorrection(PatchCorrection):
         nn.init.zeros_(self.region[-1].weight)
         nn.init.zeros_(self.region[-1].bias)
 
-    def forward(self, pair, scene, path, coords=None):
+    def conditioned_stem(self, pair, scene, path, coords=None):
         interior = pair[:, :, 2:-2, 2:-2]
         mid = F.avg_pool2d(pair, 3, 1)[:, :, 1:-1, 1:-1]
         coarse = F.avg_pool2d(pair, 5, 1)
@@ -45,11 +45,13 @@ class TrajectoryCorrection(PatchCorrection):
             field = F.interpolate(field, size=size, mode='bilinear', align_corners=False)
             field = F.pad(field, (2, 2, 2, 2), mode='replicate')
         else:
-            # Only sample the 9x9 region used by the valid convolutions.
+            # Sample the field at the original coordinates of this crop.
             field = F.grid_sample(field, coords, padding_mode='border', align_corners=False)
         gain, bias = (self.scene(scene)[:, :, None, None]+field).chunk(2, 1)
-        z = self.stem(f)*(1+.4*gain.tanh())+.3*bias
-        return .08*self.local(z).tanh()
+        return self.stem(f)*(1+.4*gain.tanh())+.3*bias
+
+    def forward(self, pair, scene, path, coords=None):
+        return .08*self.local(self.conditioned_stem(pair, scene, path, coords)).tanh()
 
 
 class TrajectoryPatch(PairedRefine):

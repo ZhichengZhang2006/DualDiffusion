@@ -127,3 +127,5 @@
 !train_slope.py
 !choice_path.py
 !train_choice.py
+!band_path.py
+!train_band.py
