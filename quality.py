@@ -26,6 +26,7 @@ from tone_joint import ToneJoint
 from field_clip import FieldClip
 from grid_clip import MODES as GRIDS
 from scale_clip import MODES as SCALES
+from transport_clip import TransportClip
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -82,6 +83,8 @@ def evaluate(folder, group, path):
     if folder.name == 'field_clip':
         cls = FieldClip
     cls = SCALES.get(folder.name, GRIDS.get(folder.name, cls))
+    if folder.name == 'transport_clip':
+        cls = TransportClip
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

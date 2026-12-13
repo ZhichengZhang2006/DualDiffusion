@@ -22,6 +22,7 @@ from tone_joint import ToneJoint
 from field_clip import FieldClip
 from grid_clip import MODES as GRIDS
 from scale_clip import MODES as SCALES
+from transport_clip import TransportClip
 
 
 @torch.no_grad()
@@ -53,6 +54,8 @@ def measure(mode, device):
     if mode == 'field_clip':
         cls = FieldClip
     cls = SCALES.get(mode, GRIDS.get(mode, cls))
+    if mode == 'transport_clip':
+        cls = TransportClip
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
