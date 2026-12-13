@@ -347,6 +347,14 @@ python -u scene_queue.py --refine --cpu
 
 前序时延及五域测试完成、GPU 空闲后运行 `python -u scene_queue.py --refine`。
 
+### 学习对比度修正的代价
+
+`tone_projection` 与 `paired_refine` 使用相同的冻结主干及其训练和验证输出。分别构造暗部、亮部、色彩、共同边缘、局部对比度、整体对比度，以及随输入分布距离变化的两项组合修正。每项按通道去均值。给定一组系数，利用残差与修正之间的内积计算裁剪前逐图平方误差，以及按参考图局部方差加权的结构误差代理量。优化 1,000 步，平衡配对误差和对比度增益。
+
+用验证集选择强度时，限制平均 PSNR 下降不超过 0.035 dB、平均 MSE 增加不超过 2.5、结构代价增加不超过 0.00085。保留全零候选。上述条件只约束裁剪前的验证估计，测试集使用独立的完整恢复结果。与局部修正模型分开计分。
+
+在运行 `render_pairs.py` 的同时，可运行 `python -u train_projection.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --projection --cpu`。五域及前序时延完成、GPU 空闲后运行 `python -u scene_queue.py --projection`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

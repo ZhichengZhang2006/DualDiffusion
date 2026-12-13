@@ -4,6 +4,7 @@ from importlib import import_module
 # name: (queue flag, module, class)
 MODELS = {
     'paired_refine': ('refine', 'paired_refine', 'PairedRefine'),
+    'tone_projection': ('projection', 'tone_projection', 'ToneProjection'),
 }
 
 

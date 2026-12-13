@@ -65,3 +65,5 @@
 !render_pairs.py
 !paired_refine.py
 !train_refine.py
+!tone_projection.py
+!train_projection.py
