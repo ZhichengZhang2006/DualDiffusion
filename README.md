@@ -511,6 +511,19 @@ python -u scene_queue.py --bridge --cpu
 
 在五域测试和前序时延测量完成后，用空闲 GPU 运行 `python -u scene_queue.py --bridge`。
 
+### CLIP 参考梯度与边缘恢复
+
+`gradient_path` 直接从同域 `response_path` 起步，和 `bridge_path` 独立。按训练参考图的 CLIP 清晰度文本边际取前 1/3，分别统计亮度、红绿差和黄蓝差方向的梯度幅值分位曲线，逐分位取样本的第 65 百分位作为目标。推理时在原始图与恢复图边缘同向的位置估计缺少的梯度。通过带零法向导数边界的屏蔽泊松方程将水平和垂直改动合成为同一幅图，限制跨边界传播。
+
+验证阶段对亮度中频、亮度高频和色差三个分量分开定权，按整幅参考图的平方误差和局部结构代价限制幅度。正式配对测试和无参考评价使用同一模型输出。THOP 的计数不涵盖全部直方图和 FFT 运算，另需测量端到端时延。
+
+```bash
+python -u train_gradient.py UIEB EUVP-s UFO EUVP-d LSUI
+python -u scene_queue.py --gradient --cpu
+```
+
+五域结果和前序时延完成后，在空闲 GPU 上运行 `python -u scene_queue.py --gradient`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

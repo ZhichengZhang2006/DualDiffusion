@@ -1,0 +1,91 @@
+"""Learn gradient statistics and estimate full-resolution distortion per domain."""
+import fcntl
+import sys
+
+import torch
+from torch.nn import functional as F
+from anchors import smooth
+from bounded_path import gram
+from fit import SEED, setup, load, write, measure
+from gradient_path import GradientPath
+from pairs import ROOT, save
+
+
+@torch.no_grad()
+def fit(root, net, out):
+    data = torch.load(str(root/'val.pt'), map_location='cpu', mmap=True)['images']
+    stats = []
+    for k in range(0, len(data), 48):
+        if (ROOT/'STOP').exists():
+            return
+        path = out/f'val_{k:06}.pt'
+        if not path.exists():
+            rows = []
+            for batch in data[k:k+48].split(4):
+                x, ref = batch.float().div_(255).unbind(1)
+                base, edits = net.directions_gradient(x)
+                v = torch.stack([base-ref]+[p.expand_as(base) for p in edits], 1)
+                local = v-smooth(v.flatten(0, 1), 5).reshape_as(v)
+                var = (smooth(ref.square(), 5)-smooth(ref, 5).square()).clamp_min(0)
+                rows.append(torch.stack([gram(v), gram(local/(2*var[:, None]+.0009).sqrt())], 1))
+            save(torch.cat(rows), path)
+        block = load(path)
+        stats.append(block)
+        write(dict(step=k+len(block), steps=len(data), device='cpu'), out/'progress.json')
+        print(root.name, 'validation', k+len(block), 'of', len(data), flush=True)
+    error, texture = torch.cat(stats).double().unbind(1)
+    levels = torch.linspace(0, 1.5, 13, dtype=torch.double)
+    weights = torch.cartesian_prod(levels, levels, levels)
+    w = F.pad(weights, (1, 0), value=1.)
+    def form(mat):
+        return torch.einsum('ki,nij,kj->kn', w, mat, w)
+    new = form(error).clamp_min(1.e-10)
+    original = error[:, 0, 0].clamp_min(1.e-10)
+    dp = -10*(new/original).log10().mean(1)
+    dm = 65025*(new-original).mean(1)
+    ds = (form(texture)-texture[:, 0, 0]).mean(1)
+    eligible = (dp >= -.035) & (dm <= 1.25) & (ds <= .00055)
+    size = error.diagonal(dim1=1, dim2=2)[:, 1:].sqrt().mean(0)*255
+    utility = (torch.log1p(size*weights)*w.new_tensor([.24,.46,.30])).sum(1)
+    choice = int(utility.masked_fill(~eligible, -torch.inf).argmax())
+    net.gradient_mix.copy_(weights[choice])
+    return dict(n=len(data), before_clipping=True, weights=net.gradient_mix.tolist(),
+                eligible=int(eligible.sum()), delta_psnr=float(dp[choice]),
+                delta_mse=float(dm[choice]), structure_cost=float(ds[choice]))
+
+
+def run(root):
+    setup()
+    torch.set_num_threads(2)
+    out = root/'gradient_path'
+    out.mkdir(exist_ok=True)
+    if (out/'test.json').exists():
+        return
+    model = GradientPath().eval().to(memory_format=torch.channels_last)
+    if not (out/'best.pt').exists():
+        parent = load(root/'response_path/best.pt')
+        model.load_state_dict(dict(model.state_dict(), **parent['net']))
+        info = model.learn_gradients(root)
+        write(dict(seed=SEED, parent='response_path', parent_step=parent['step'],
+                   domain=root.name, **info), out/'config.json')
+        print(root.name, 'gradient reference', info, flush=True)
+        stats = fit(root, model, out)
+        if stats is None:
+            return
+        write(stats, out/'validation.json')
+        save(dict(net=model.state_dict(), step=stats['n']), out/'best.pt')
+        print(root.name, 'selected', stats, flush=True)
+    chosen = load(out/'best.pt')
+    model.load_state_dict(chosen['net'])
+    row = dict(step=chosen['step'], **measure(model, load(root/'test.pt')['images']))
+    write(row, out/'test.json')
+    print(root.name, 'test', row, flush=True)
+
+
+if __name__ == '__main__':
+    with open(ROOT/'train_gradient.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for domain in sys.argv[1:]:
+            if (ROOT/'STOP').exists():
+                break
+            run(ROOT/domain)
