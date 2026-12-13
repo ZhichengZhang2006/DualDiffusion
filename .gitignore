@@ -75,3 +75,5 @@
 !orbit_refine.py
 !train_orbit.py
 !clip_preference.py
+!scene_policy.py
+!train_policy.py

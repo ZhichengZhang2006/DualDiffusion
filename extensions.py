@@ -10,6 +10,7 @@ MODELS = {
     'profile_gate': ('gate', 'profile_gate', 'ProfileGate'),
     'orbit_refine': ('orbit', 'orbit_refine', 'OrbitRefine'),
     'clip_preference': ('preference', 'clip_preference', 'Preference'),
+    'scene_policy': ('policy', 'scene_policy', 'ScenePolicy'),
 }
 
 

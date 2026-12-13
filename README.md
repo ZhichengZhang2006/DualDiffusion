@@ -385,6 +385,14 @@ CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP
 
 在 CPU 节点运行 `python -u train_profile.py --preference UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --preference --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --preference`。
 
+### 用配对误差学习逐图色调修正
+
+`scene_policy` 使用同域 `paired_refine` 的局部修正，在同一张中尺度底图上另行估计色调。将 CLIP 条件分支的 48 维场景特征、RGB 均值和标准差、输入分布距离映射到八种色调修正的系数。训练使用 `tone_projection` 保存的逐图内积矩阵，显式计入不同修正方向之间的交叉项。通过带正则项的线性方程组求解多个对比度偏好，选择时包含零修正。
+
+验证使用中尺度底图上的误差近似。候选的平均 PSNR 变化至少为 −0.05 dB，MSE 增幅不超过 3，结构误差代理量增幅不超过 0.0009。上述限制仅作用于验证时的近似值。测试时叠加局部修正、裁剪并评价整图。
+
+在 CPU 节点运行 `python -u train_policy.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --policy --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --policy`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
