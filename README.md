@@ -433,6 +433,14 @@ CPU 训练和评价分别运行 `python -u train_lean.py UIEB UFO EUVP-s LSUI EU
 
 运行 `python -u train_cast.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --cast --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --cast`。
 
+### 按曝光匹配参考图的亮度分布
+
+`radiance_path` 沿用同域 `lean_path` 的压缩网络。对训练参考图按 CLIP 清晰度边际和亮度熵联合排序，取前 1/3。在五个曝光水平上分别对参考图的逆累积分布加权平均。推理时根据当前恢复图的平均亮度插值，按亮度直方图中每个灰度级的累计概率中点估计亮度变化。平滑映射并限制相邻灰度级的变化，按通道去除均值后用于低频修正。
+
+沿用三分量联合校准方法，在验证图上重新估计亮度、细节和色彩系数。相比压缩模型，修正分量和整图改动限幅也有变化。五条曲线作为统计缓冲区保存，直方图与插值运算未全部计入 THOP。
+
+运行 `python -u train_radiance.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --radiance --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --radiance`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

@@ -86,3 +86,5 @@
 !train_lean.py
 !cast_path.py
 !train_cast.py
+!radiance_path.py
+!train_radiance.py
