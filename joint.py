@@ -49,15 +49,18 @@ def live_transfer(z, y, delta, support, confidence):
     return (dist*weight).sum() / support.sum().clamp_min(1), weight.mean()
 
 
-def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
+def train(domain, steps, tone=False, field=False, grid=False, multiscale=False, edge=False):
     setup()
     root = ROOT/domain
+    multiscale = multiscale or edge
     grid = grid or multiscale
     field = field or grid
     tone = tone or field
     mode = 'field_clip' if field else ('tone_joint' if tone else 'joint')
     if grid:
         mode = 'scale_clip' if multiscale else 'grid_clip'
+    if edge:
+        mode = 'edge_clip'
     out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
@@ -70,6 +73,8 @@ def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
             from grid_clip import build, contrast_loss, shift_main
         if multiscale:
             from scale_clip import build, cross_scale
+        if edge:
+            from edge_clip import build, edge_loss
         model, parent_step = build(root)
         descriptor = load(root/'train_palette.pt')[0].cuda()
     else:
@@ -123,6 +128,14 @@ def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
                 rates = [.000018, .00004, .00004, .00009, .00014, .0008]
                 if multiscale:
                     rates = [.000024, .00005, .00005, .00010, .00016, .00022]
+                if edge:
+                    # Separate the new gate and the pretrained region head.
+                    groups[4]['params'] = [p for name, p in model.named_parameters()
+                                           if p.requires_grad and not name.startswith(
+                                               ('base.', 'grid.', 'gate.', 'scene_head.', *inherited))]
+                    groups.extend([dict(params=model.scene_head.parameters()),
+                                   dict(params=model.gate.parameters())])
+                    rates = [.000018, .00004, .00004, .000075, .00011, .00016, .00006, .0015]
     opt = torch.optim.AdamW(groups, weight_decay=.0001)
     cfg = dict(domain=domain, mode=mode, steps=steps, seed=SEED, batch=8,
                rates=rates, parent_step=parent_step, clip_every=4)
@@ -175,6 +188,9 @@ def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
             loss = loss+.025*diffusion+.01*margin+.15*structure
         if grid:
             loss = loss+.025*contrast_loss(z, y)+2*mse.mean()
+        if edge:
+            directional = edge_loss(z, y)
+            loss = loss+.12*directional+.16*structure
         if multiscale and i % 2:
             paired, agreement, useful = cross_scale(model, x, y, z, changes[ids], structure_loss)
             loss = loss+.55*paired+.45*agreement
@@ -193,6 +209,8 @@ def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
                        active=float(active))
             if field:
                 row.update(velocity=float(diffusion), margin=float(margin))
+            if edge:
+                row.update(directional=float(directional.detach()))
             if multiscale:
                 row.update({k: float(v) for k, v in last_scale.items()})
             if semantic:
@@ -225,5 +243,6 @@ if __name__ == '__main__':
     parser.add_argument('--field', action='store_true')
     parser.add_argument('--grid', action='store_true')
     parser.add_argument('--scale', action='store_true')
+    parser.add_argument('--edge', action='store_true')
     args = parser.parse_args()
-    train(args.domain, args.steps, args.tone, args.field, args.grid, args.scale)
+    train(args.domain, args.steps, args.tone, args.field, args.grid, args.scale, args.edge)

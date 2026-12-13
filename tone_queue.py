@@ -10,6 +10,8 @@ from queue_jobs import DOMAINS, ROOT, marker
 def main(mode):
     flag, steps = ('--field', '8000') if mode == 'field_clip' else ('--tone', '6400')
     order = ['LSUI', 'UIEB', 'UFO', 'EUVP-d', 'EUVP-s']
+    if mode == 'edge_clip':
+        order = ['UIEB', 'LSUI', 'UFO', 'EUVP-d', 'EUVP-s']
     assert set(order) == set(DOMAINS)
     for d in order:
         if mode == 'grid_clip':
@@ -18,8 +20,14 @@ def main(mode):
         if mode == 'scale_clip':
             flag = '--scale'
             steps = {'LSUI': '19200', 'UIEB': '4000'}.get(d, '8000')
+        if mode == 'edge_clip':
+            flag = '--edge'
+            steps = {'LSUI': '16000', 'UIEB': '4000'}.get(d, '8000')
         path = ROOT/d/(mode+'.log')
         while not (ROOT/'STOP').exists() and not marker(d, mode).exists():
+            if mode == 'edge_clip' and not marker(d, 'region_diff').exists():
+                time.sleep(30)
+                continue
             offset = path.stat().st_size if path.exists() else 0
             try:
                 if gpu_slot(['joint.py', d, flag, '--steps', steps], str(path.relative_to(ROOT))):
@@ -40,7 +48,11 @@ def main(mode):
     # Earlier candidates are independently scored. The detector is only
     # launched when the remaining four results can still meet the goal.
     earlier = ('joint', 'palette_rank', 'texture_rank')
-    if mode == 'scale_clip':
+    if mode == 'edge_clip':
+        finish(mode, earlier+('tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
+                              'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip',
+                              'scene_views', 'region_diff', 'region_guard'))
+    elif mode == 'scale_clip':
         earlier += ('tone_joint', 'field_clip', 'grid_clip', 'grid_anchor')
         finish(mode, earlier)
         finish('scale_adapt', earlier+(mode,))
@@ -69,6 +81,8 @@ def quality(mode):
             time.sleep(30)
         return
     log = 'field_quality.log' if mode == 'field_clip' else 'tone_quality.log'
+    if mode == 'edge_clip':
+        log = 'edge_quality.log'
     while not (ROOT/'STOP').exists():
         if marker('UIEB', mode).exists() and not (ROOT/'UIEB'/mode/'resources.json').exists():
             run(['efficiency.py', mode], log)
@@ -89,8 +103,10 @@ if __name__ == '__main__':
     key = 'grid' if '--grid' in sys.argv else ('field' if field else 'tone')
     if '--scale' in sys.argv:
         key = 'scale'
+    if '--edge' in sys.argv:
+        key = 'edge'
     name = key+('_quality.lock' if cpu else '_queue.lock')
     with open(ROOT/name, 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        (quality if cpu else main)({'scale': 'scale_clip', 'grid': 'grid_clip', 'field': 'field_clip',
+        (quality if cpu else main)({'edge': 'edge_clip', 'scale': 'scale_clip', 'grid': 'grid_clip', 'field': 'field_clip',
                                     'tone': 'tone_joint'}[key])

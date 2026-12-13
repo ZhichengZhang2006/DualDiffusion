@@ -96,6 +96,9 @@ def evaluate(folder, group, path):
     if folder.name == 'region_guard':
         from region_diffusion import RegionGuard
         cls = RegionGuard
+    if folder.name == 'edge_clip':
+        from edge_clip import EdgeClip
+        cls = EdgeClip
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

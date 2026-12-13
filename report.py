@@ -23,7 +23,7 @@ def render():
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                'region_diff', 'region_guard')
+                'region_diff', 'region_guard', 'edge_clip')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
