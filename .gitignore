@@ -100,3 +100,5 @@
 !train_bridge.py
 !gradient_path.py
 !train_gradient.py
+!selective_path.py
+!train_selective.py

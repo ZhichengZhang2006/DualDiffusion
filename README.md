@@ -524,6 +524,17 @@ python -u scene_queue.py --gradient --cpu
 
 五域结果和前序时延完成后，在空闲 GPU 上运行 `python -u scene_queue.py --gradient`。
 
+### 按缺损程度选择梯度恢复幅度
+
+`selective_path` 保留同域 `gradient_path` 的参考梯度曲线与泊松求解，分别计算三个修正分量的均方根。结合水体退化估计、输入相对于训练集的分布距离及两步去噪的预测变化，对各分量分开控制恢复幅度。以验证集的第 45 和第 90 百分位归一化修正量。验证选择使用已有的整图误差内积，独立测试重新计算全部输出。相对固定强度版本，验证代价上限也有收紧。
+
+```bash
+python -u train_selective.py UIEB EUVP-s UFO EUVP-d LSUI
+python -u scene_queue.py --selective --cpu
+```
+
+每域依赖 `gradient_path` 的权重、验证内积和测试完成标记。五域与前序时延就绪后运行 `python -u scene_queue.py --selective`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

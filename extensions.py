@@ -23,6 +23,7 @@ MODELS = {
     'decoded_path': ('decoded', 'response_path', 'ResponsePath'),
     'bridge_path': ('bridge', 'bridge_path', 'BridgePath'),
     'gradient_path': ('gradient', 'gradient_path', 'GradientPath'),
+    'selective_path': ('selective', 'selective_path', 'SelectivePath'),
 }
 
 
