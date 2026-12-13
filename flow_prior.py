@@ -1,4 +1,5 @@
 """Gate gradient restoration by departure from the training diffusion paths."""
+import os
 import warnings
 
 import torch
@@ -20,7 +21,9 @@ class FlowPrior(BridgePath, GradientPath):
         self.register_buffer('path_range', torch.zeros(2, 2))
         self._stream_key = None
         self._replay = None
-        self._disabled = False
+        # Some virtual drivers leave CUDA unusable after a failed capture.
+        # Only attempt replay on deployments with explicit graph support.
+        self._disabled = os.getenv('DUAL_CUDA_GRAPH') != '1'
 
     def summary(self, desc, cells):
         path = trajectory(self.scene_head, desc, cells)
