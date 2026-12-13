@@ -417,6 +417,14 @@ CPU 训练及配套评价分别使用 `python -u train_trajectory.py UIEB UFO EU
 
 运行 `python -u train_bounded.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --bounded --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --bounded`。
 
+### 同时压缩两级全局条件网络
+
+`lean_path` 以每个域的 `bounded_path` 为教师。RGB 学生的全局条件输入由编码器末层的空间均值、原图均值和标准差组成。以训练图上的激活协方差初始化两段低秩映射，中间秩分别为 24 和 19。原先独立的色调和场景网络共用低秩输入投影，保留各自的非线性输出。扩散网络和局部卷积分支保持冻结。
+
+对两级条件网络共同蒸馏 3600 步。插值时使用同一对图像和同一系数构造两级描述量，教师重新预测插值点的目标。每 200 步根据验证集归一化误差选权重，初始化也作为候选。压缩后重新按整图验证结果确定三个对比度系数。正式评价仅使用压缩模型。
+
+CPU 训练和评价分别运行 `python -u train_lean.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --lean --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --lean`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

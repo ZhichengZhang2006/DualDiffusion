@@ -14,6 +14,7 @@ MODELS = {
     'trajectory_patch': ('trajectory', 'trajectory_patch', 'TrajectoryPatch'),
     'water_order': ('order', 'water_order', 'WaterOrder'),
     'bounded_path': ('bounded', 'bounded_path', 'BoundedPath'),
+    'lean_path': ('lean', 'lean_path', 'LeanPath'),
 }
 
 

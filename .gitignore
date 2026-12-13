@@ -82,3 +82,5 @@
 !water_order.py
 !bounded_path.py
 !train_bounded.py
+!lean_path.py
+!train_lean.py
