@@ -28,6 +28,7 @@ MODELS = {
     'reflow_path': ('reflow', 'bridge_path', 'BridgePath'),
     'flow_prior': ('prior', 'flow_prior', 'FlowPrior'),
     'veil_path': ('veil', 'veil_path', 'VeilPath'),
+    'tail_path': ('tail', 'tail_path', 'TailPath'),
 }
 
 

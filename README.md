@@ -587,6 +587,16 @@ python -u scene_queue.py --veil --cpu
 python -u scene_queue.py --veil
 ```
 
+### 控制单图损失
+
+`tail_path` 复用上一节保存的验证集误差二次型，重新选择门限、斜率和三个恢复强度。对每张图计算裁剪之前的估计 PSNR 下降量，改善的图按零损失处理。全体平均损失限制为 0.016 dB，损失最大的 10% 图像平均损失限制为 0.145 dB。对估计的结构代价同样只累积正值。拟合收益由观测退化分数和分数增加一单位的假设情形加权得到，后者只用于鼓励在严重退化时保留恢复能力。该限制针对验证估计，独立测试仍需完整运行。
+
+```bash
+python -u train_tail.py UIEB EUVP-d LSUI UFO EUVP-s
+python -u scene_queue.py --tail --cpu
+python -u scene_queue.py --tail
+```
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

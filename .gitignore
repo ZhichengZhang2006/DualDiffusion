@@ -109,3 +109,5 @@
 !train_prior.py
 !veil_path.py
 !train_veil.py
+!tail_path.py
+!train_tail.py
