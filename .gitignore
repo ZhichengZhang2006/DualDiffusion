@@ -105,3 +105,5 @@
 !balance_path.py
 !train_reflow.py
 !reflow_queue.py
+!flow_prior.py
+!train_prior.py

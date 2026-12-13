@@ -127,6 +127,8 @@ def measure(mode, device):
             samples.append(time.perf_counter()-start)
         row.update(running_time=statistics.median(samples), samples=samples, warmup=10,
                    precision='FP32', gpu=torch.cuda.get_device_name(0))
+        if hasattr(net, '_replay'):
+            row['cuda_graph'] = net._replay is not None
         output = folder/'latency.json'
     write(row, output)
     print(output, row, flush=True)

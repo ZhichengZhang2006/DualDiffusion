@@ -1,4 +1,5 @@
 """Predict the reference palette from raw input statistics independently of the restorer."""
+from functools import lru_cache
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -9,6 +10,12 @@ from net import Student
 LEVELS = [.001, .005, .01, .025, .05, .1, .2, .3, .4, .5, .6, .7, .8, .9, .95, .975, .99, .995, .999]
 
 
+@lru_cache(maxsize=16)
+def quantile_levels(device, dtype):
+    # Keep the fixed lookup table resident for repeated CUDA inference.
+    return torch.tensor(LEVELS, device=device, dtype=dtype)
+
+
 def describe(x):
     # Use eight-bit histograms so quantile cost is linear in pixel count.
     flat = x.flatten(2)
@@ -16,7 +23,7 @@ def describe(x):
     hist = x.new_zeros(len(x), 3, 256)
     hist.scatter_add_(2, bins, torch.ones_like(flat))
     cdf = hist.cumsum(2)/flat.size(2)
-    q = x.new_tensor(LEVELS).expand(len(x), 3, -1).contiguous()
+    q = quantile_levels(x.device, x.dtype).expand(len(x), 3, -1).contiguous()
     pct = torch.searchsorted(cdf, q).float()/255
     mu = flat.mean(2, keepdim=True)
     std = flat.std(2, unbiased=False, keepdim=True).clamp_min(.008)

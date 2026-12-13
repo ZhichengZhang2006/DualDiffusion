@@ -26,6 +26,7 @@ MODELS = {
     'selective_path': ('selective', 'selective_path', 'SelectivePath'),
     'balance_path': ('balance', 'balance_path', 'BalancePath'),
     'reflow_path': ('reflow', 'bridge_path', 'BridgePath'),
+    'flow_prior': ('prior', 'flow_prior', 'FlowPrior'),
 }
 
 
