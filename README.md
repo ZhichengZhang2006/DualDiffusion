@@ -469,6 +469,19 @@ python -u scene_queue.py --consensus --cpu
 
 两个进程分别按域等待 `graph_path` 和 `consensus_path` 的测试记录。五域结果与前序时延齐备后可在空闲 GPU 上运行 `python -u scene_queue.py --consensus`。
 
+### 按图像分配对比度
+
+`response_path` 保留同域 `consensus_path` 的跨通道修正。根据 CLIP 加权训练的水体退化排序、输入色彩统计到训练分布的距离、两步扩散预测的差异，为每张图计算对比度响应。三个信号分别以验证集的第 70 和第 95 百分位归一化。两步预测差异表示修正幅度，不能直接解释成预测误差。
+
+用 `consensus_path` 保留的验证内积计算不同响应的整图代价。优先在退化重或偏离训练分布的照片中恢复对比度，同时相对仅有跨通道修正的输出限制平均 PSNR 下降、均方误差增长与局部结构变化。该版同时修改了对比度代价上限和候选强度范围，各项收益需通过后续对照分开衡量。
+
+```bash
+python -u train_response.py UIEB LSUI EUVP-d UFO EUVP-s
+python -u scene_queue.py --response --cpu
+```
+
+每个域都需要 `consensus_path/val_*.pt` 和相应的测试记录。五域测试和前序时延完成后，在空闲 GPU 上运行 `python -u scene_queue.py --response`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
