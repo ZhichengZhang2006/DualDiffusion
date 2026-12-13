@@ -379,6 +379,12 @@ CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP
 
 在 CPU 节点运行 `python -u train_orbit.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --orbit --cpu`。前者等各域 `paired_refine` 结束并读取同域的验证窗口。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --orbit`。
 
+### 从训练图像对估计增强前后的 CLIP 评分差
+
+`clip_preference` 在每个域上复用 `contrast_profile` 的输出方案。以训练集原图和参考图相对三组 CLIP 文本提示的评分变化为目标，用岭回归从 8×8 色块的统计量及其平方项估计变化。推理时比较局部修正结果和候选增强图，结合输入与训练分布的距离控制亮度和色彩修正量。CLIP 编码器只在训练数据准备阶段使用。拟合误差只用于记录，性能由整图独立测试给出。
+
+在 CPU 节点运行 `python -u train_profile.py --preference UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --preference --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --preference`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

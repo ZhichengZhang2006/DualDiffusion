@@ -9,6 +9,7 @@ MODELS = {
     'contrast_profile': ('profile', 'contrast_profile', 'ContrastProfile'),
     'profile_gate': ('gate', 'profile_gate', 'ProfileGate'),
     'orbit_refine': ('orbit', 'orbit_refine', 'OrbitRefine'),
+    'clip_preference': ('preference', 'clip_preference', 'Preference'),
 }
 
 
