@@ -120,3 +120,6 @@
 !tangent.py
 !prism_path.py
 !train_prism.py
+!image_features.py
+!current_path.py
+!train_current.py

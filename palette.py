@@ -1,5 +1,6 @@
 """Predict the reference palette from raw input statistics independently of the restorer."""
 from functools import lru_cache
+from image_features import once
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -16,6 +17,7 @@ def quantile_levels(device, dtype):
     return torch.tensor(LEVELS, device=device, dtype=dtype)
 
 
+@once
 def describe(x):
     # Use eight-bit histograms so quantile cost is linear in pixel count.
     flat = x.flatten(2)

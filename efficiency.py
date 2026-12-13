@@ -116,6 +116,13 @@ def measure(mode, device):
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.allow_tf32 = False
         torch.backends.cuda.matmul.allow_tf32 = False
+        if mode == 'current_path':
+            try:
+                net = net.deploy(images[1:2])
+                row['runtime'] = 'torchscript_fixed_shape'
+            except (RuntimeError, ValueError, TypeError) as exc:
+                print('Fixed-shape export unavailable', exc, flush=True)
+                row['runtime'] = 'eager'
         for image in images[1:11].split(1):
             net(image)
         samples = []

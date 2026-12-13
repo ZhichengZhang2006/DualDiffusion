@@ -3,8 +3,10 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 from palette import PaletteStudent, LEVELS, describe
+from image_features import once
 
 
+@once
 def coordinates(x):
     # Midpoint of each 8-bit CDF jump is invariant to the order of tied pixels.
     pix = x.flatten(2)

@@ -4,6 +4,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from palette import describe
+from image_features import once
 from scale_clip import AdaptiveAnchor
 
 
@@ -11,6 +12,7 @@ def tiles(x):
     return F.adaptive_avg_pool2d(x, (8, 8)).flatten(2).transpose(1, 2)
 
 
+@once
 def regions(x, aggregate=tiles):
     # Globally normalized local moments, cross-channel correlations and chroma.
     mu, var2, cross = aggregate(torch.cat([x, x*x, x*x.roll(1, 1)], 1)).chunk(3, 2)

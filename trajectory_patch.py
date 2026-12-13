@@ -7,11 +7,13 @@ from torch.nn import functional as F
 
 from paired_refine import PairedRefine, PatchCorrection
 from palette import describe
+from image_features import once
 from pyramid_detail import PyramidDetail
 from scene_clip import regions
 from spectral_detail import context
 
 
+@once
 def trajectory(head, desc, patches):
     # Follow the same two rotations as the frozen RegionHead. The change
     # between clean estimates is available without a reference at inference.

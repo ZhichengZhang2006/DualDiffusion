@@ -8,6 +8,7 @@ from torch.nn import functional as F
 from anchors import smooth
 from grid_clip import GridClip
 from palette import describe
+from image_features import once
 from scene_clip import SceneClip, regions, tiles
 
 
@@ -26,6 +27,7 @@ class RegionHead(nn.Module):
         grid = rgb.transpose(1, 2).reshape(-1, 3, 8, 8)
         return F.avg_pool2d(grid, 3, 1, 1, count_include_pad=False).flatten(2).transpose(1, 2)
 
+    @once
     def condition(self, desc, patches):
         f = ((desc-self.center)/self.scale).clamp(-4, 4).reshape(-1, 3, 46)
         hist = self.hist(f).flatten(1)

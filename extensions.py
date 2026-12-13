@@ -35,6 +35,7 @@ MODELS = {
     'field_projection': ('field-projection', 'project_field', 'FieldProjection'),
     'tangent_path': ('tangent', 'bridge_path', 'BridgePath'),
     'prism_path': ('prism', 'prism_path', 'PrismPath'),
+    'current_path': ('current', 'current_path', 'CurrentPath'),
 }
 
 

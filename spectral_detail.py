@@ -4,6 +4,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from palette import describe
+from image_features import once
 from region_diffusion import RegionDiffusion
 from scene_clip import regions
 
@@ -60,6 +61,7 @@ class TextureMatrix(nn.Module):
         return self.identity+2*self.readout(features).reshape(len(scene), -1, 3, 3, 3).tanh()
 
 
+@once
 def context(net, desc, patches):
     # The final 16 features contain the colour and predicted CLIP change codes.
     cond, _ = net.scene_head.condition(desc, patches)
