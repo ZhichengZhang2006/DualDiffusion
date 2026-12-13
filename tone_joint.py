@@ -38,19 +38,23 @@ class ToneJoint(PaletteStudent):
         self.palette.eval()
         return self
 
+    def conditioning(self, descriptor):
+        summary = ((descriptor-self.palette.center)/self.palette.scale).clamp(-4, 4)
+        return self.palette(descriptor), self.scene(summary)
+
     def forward(self, x, descriptor=None):
         if descriptor is None:
             descriptor = describe(x)
         raw, decoder = self.base(x, return_decoder=True)
         s = raw.clamp(0, 1)
         std, mu = torch.std_mean(s, dim=(2, 3), unbiased=False)
-        shift, scale = self.palette.correction(self.palette(descriptor), mu, std)
+        estimate, modulation = self.conditioning(descriptor)
+        shift, scale = self.palette.correction(estimate, mu, std)
         tone = s+shift[:, :, None, None]+(scale-1)[:, :, None, None]*(s-mu[:, :, None, None])
         rank = coordinates(x)
         local = torch.cat([x-.5, rank-.5, tone-.5, tone-x], 1)
         coarse = F.avg_pool2d(local, 2, ceil_mode=True)
-        summary = ((descriptor-self.palette.center)/self.palette.scale).clamp(-4, 4)
-        gain, bias = self.scene(summary).chunk(2, 1)
+        gain, bias = modulation.chunk(2, 1)
         z = self.fuse(torch.cat([decoder, coarse], 1))
         z = z*(1+gain.tanh()[:, :, None, None])+bias[:, :, None, None]
         detail = self.decode(z+self.context(z))[..., :x.shape[-2], :x.shape[-1]]

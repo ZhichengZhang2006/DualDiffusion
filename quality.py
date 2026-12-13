@@ -123,6 +123,9 @@ def evaluate(folder, group, path):
     if folder.name == 'risk_detail':
         from risk_detail import RiskDetail
         cls = RiskDetail
+    if folder.name == 'compact_detail':
+        from compact_detail import CompactDetail
+        cls = CompactDetail
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

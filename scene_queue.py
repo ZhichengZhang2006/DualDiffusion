@@ -18,7 +18,8 @@ REFIT = '--refit' in sys.argv
 PYRAMID = '--pyramid' in sys.argv
 ADAPTIVE = '--range' in sys.argv
 RISK = '--risk' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE, RISK)) > 1:
+COMPACT = '--compact' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE, RISK, COMPACT)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -37,24 +38,27 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
-if DETAIL or OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK:
+if DETAIL or OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK or COMPACT:
     MODE, PREFIX = 'spectral_detail', 'detail'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
-if OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK:
+if OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK or COMPACT:
     MODE, PREFIX = 'offset_detail', 'offset'
     PARENTS += ('spectral_detail',)
-if REFIT or PYRAMID or ADAPTIVE or RISK:
+if REFIT or PYRAMID or ADAPTIVE or RISK or COMPACT:
     MODE, PREFIX = 'offset_fit', 'refit'
     PARENTS += ('offset_detail',)
-if PYRAMID or ADAPTIVE or RISK:
+if PYRAMID or ADAPTIVE or RISK or COMPACT:
     MODE, PREFIX = 'pyramid_detail', 'pyramid'
     PARENTS += ('offset_fit',)
-if ADAPTIVE or RISK:
+if ADAPTIVE or RISK or COMPACT:
     MODE = PREFIX = 'adaptive_range'
     PARENTS += ('pyramid_detail',)
-if RISK:
+if RISK or COMPACT:
     MODE = PREFIX = 'risk_detail'
     PARENTS += ('adaptive_range',)
+if COMPACT:
+    MODE, PREFIX = 'compact_detail', 'compact'
+    PARENTS += ('risk_detail',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -109,6 +113,8 @@ def evaluate_variant(domain, source):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
+            if COMPACT:
+                continue
             if PYRAMID:
                 if (marker(d, 'offset_fit').exists() and not marker(d, MODE).exists()
                         and (ROOT/d/'pyramid_fit/complete.json').exists()):

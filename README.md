@@ -321,6 +321,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 运行 `python -u scene_queue.py --risk --cpu`。各域的 `validation.json` 记录局部误差估计和训练集常数预测在验证集的差距。`test.json` 记录最终图像指标。前序时延及五域测试结束、GPU 空闲后运行 `python -u scene_queue.py --risk`。
 
+### 共享色彩和场景调制网络
+
+`compact_detail` 从同域 `pyramid_detail` 蒸馏全局条件。原来两个独立网络都接收同一份标准化描述，新版只保留一个隐藏宽度 88 的网络，同时输出全局颜色统计量和场景调制系数。用训练集描述和随机插值得到的描述查询冻结模型，按各输出通道的训练标准差归一化，颜色和场景损失权重分别为 0.4 与 0.6。其余网络冻结，验证集选择误差最低的步骤。部署时移除原来的两个网络。
+
+在 CPU 节点运行 `python -u compact_detail.py UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --compact --cpu`。前者每域训练 4,800 步并独立测试，后者补齐质量与资源指标。在五域测试与前序时延齐备且 GPU 空闲后运行 `python -u scene_queue.py --compact`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
