@@ -97,6 +97,9 @@ def measure(mode, device):
     if mode == 'compact_detail':
         from compact_detail import CompactDetail
         cls = CompactDetail
+    if mode == 'factor_detail':
+        from factor_detail import FactorDetail
+        cls = FactorDetail
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

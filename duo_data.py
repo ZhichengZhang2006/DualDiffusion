@@ -138,6 +138,9 @@ def export(mode, domain, device):
     if mode == 'compact_detail':
         from compact_detail import CompactDetail
         cls = CompactDetail
+    if mode == 'factor_detail':
+        from factor_detail import FactorDetail
+        cls = FactorDetail
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -188,7 +191,7 @@ if __name__ == '__main__':
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                                       'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
                                       'coupled_diff', 'spectral_detail', 'offset_detail', 'offset_fit',
-                                      'pyramid_detail', 'adaptive_range', 'risk_detail', 'compact_detail'])
+                                      'pyramid_detail', 'adaptive_range', 'risk_detail', 'compact_detail', 'factor_detail'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

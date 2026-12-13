@@ -18,7 +18,10 @@ REFIT = '--refit' in sys.argv
 PYRAMID = '--pyramid' in sys.argv
 ADAPTIVE = '--range' in sys.argv
 RISK = '--risk' in sys.argv
-COMPACT = '--compact' in sys.argv
+FACTOR = '--factor' in sys.argv
+if FACTOR and '--compact' in sys.argv:
+    raise SystemExit('Choose one variant per queue')
+COMPACT = '--compact' in sys.argv or FACTOR
 if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE, RISK, COMPACT)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
@@ -59,6 +62,9 @@ if RISK or COMPACT:
 if COMPACT:
     MODE, PREFIX = 'compact_detail', 'compact'
     PARENTS += ('risk_detail',)
+if FACTOR:
+    MODE, PREFIX = 'factor_detail', 'factor'
+    PARENTS += ('compact_detail',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')

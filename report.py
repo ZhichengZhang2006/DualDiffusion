@@ -25,7 +25,7 @@ def render():
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                 'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget', 'coupled_diff',
                 'spectral_detail', 'offset_detail', 'offset_fit', 'pyramid_detail', 'adaptive_range', 'risk_detail',
-                'compact_detail')
+                'compact_detail', 'factor_detail')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):

@@ -26,17 +26,21 @@ class CompactDetail(PyramidDetail):
         return (.43+.1*mu, .19+.06*std), code
 
 
-def distill(root):
+def distill(root, factor=False):
     setup()
     torch.set_num_threads(2)
-    out = root/'compact_detail'
+    out = root/('factor_detail' if factor else 'compact_detail')
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
     parent = load(root/'pyramid_detail/best.pt')
     teacher = PyramidDetail().eval().requires_grad_(False)
     teacher.load_state_dict(parent['net'])
-    net = CompactDetail().eval()
+    if factor:
+        from factor_detail import FactorDetail
+        net = FactorDetail().eval()
+    else:
+        net = CompactDetail().eval()
     state = {k:v for k,v in parent['net'].items() if not k.startswith(('scene.', 'palette.layers.'))}
     net.load_state_dict(dict(net.state_dict(), **state))
     head = net.shared
@@ -59,6 +63,12 @@ def distill(root):
         opt.load_state_dict(ck['opt'])
         torch.set_rng_state(ck['rng'])
         first, best = ck['step'], ck['best']
+    elif factor:
+        head.initialize(teacher, x)
+        with torch.no_grad():
+            best = float(loss(head(val), val_y))
+        save(dict(net=net.state_dict(), step=0), out/'best.pt')
+        write(dict(step=0, normalized_error=best), out/'validation.json')
     else:
         # Initialize with the most active features of the teacher's scene path.
         with torch.no_grad():
@@ -76,7 +86,7 @@ def distill(root):
         a, b = x[torch.randint(len(x), (2, 96))]
         mix = (torch.rand(96, 1)-.5).clamp_min(0)
         u = torch.lerp(a, b, mix)
-        opt.param_groups[0]['lr'] = .002*(.51+.49*math.cos(math.pi*step/STEPS))
+        opt.param_groups[0]['lr'] = (.0002 if factor else .002)*(.51+.49*math.cos(math.pi*step/STEPS))
         opt.zero_grad(set_to_none=True)
         err = loss(head(u), target(u))
         err.backward()
@@ -106,9 +116,11 @@ def distill(root):
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:]:
+    factor = '--factor' in sys.argv
+    for name in (s for s in sys.argv[1:] if s != '--factor'):
         if (ROOT/'STOP').exists():
             break
-        with open(ROOT/name/'compact_detail.lock', 'a') as lock:
+        lockfile = 'factor_detail.lock' if factor else 'compact_detail.lock'
+        with open(ROOT/name/lockfile, 'a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            distill(ROOT/name)
+            distill(ROOT/name, factor)

@@ -327,6 +327,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在 CPU 节点运行 `python -u compact_detail.py UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --compact --cpu`。前者每域训练 4,800 步并独立测试，后者补齐质量与资源指标。在五域测试与前序时延齐备且 GPU 空闲后运行 `python -u scene_queue.py --compact`。
 
+### 保留两个非线性分支的低秩蒸馏
+
+`factor_detail` 和 `compact_detail` 都从各自训练域的 `pyramid_detail` 出发。新版先共享秩 35 的输入投影，再把色彩分支和场景调制分支的第二层分别分解为秩 25 和 24 的矩阵乘积。初始化时依据训练激活的协方差对权重加权，截断奇异值后将输入均值造成的差异补回偏置。保留原有六维颜色读出层的初始参数。
+
+分别运行 `python -u compact_detail.py --factor LSUI UIEB UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --factor --cpu`。两组均训练 4,800 步，低秩版将峰值学习率降至 0.0002，并允许验证集保留初始化。比较包含初始化与优化设置的影响。各域独立测试与前序时延齐备、GPU 空闲后运行 `python -u scene_queue.py --factor`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
