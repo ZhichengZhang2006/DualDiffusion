@@ -58,7 +58,7 @@ def render():
             steps = '岭回归'
         if m == 'profile_gate':
             steps = f"{p['steps']} 张验证输入"
-        if m in ('clip_preference', 'scene_policy'):
+        if m in ('clip_preference', 'scene_policy', 'water_order'):
             steps = f"{p['steps']} 对训练图"
         if m == 'phase':
             steps += ' 张'

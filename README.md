@@ -401,6 +401,14 @@ CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP
 
 CPU 训练及配套评价分别使用 `python -u train_trajectory.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --trajectory --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --trajectory`。
 
+### 用同场景退化顺序控制对比度
+
+`water_order` 在每对训练图的 8×8 色块上，按通道拟合参考图到原图的衰减和均值偏移。沿同一偏色方向再施加一次受限衰减，构造更重的合成退化。以参考图、原图和合成图的相对顺序为目标，用 CLIP 清晰度边际的变化给图像对加权，求解带正则项的线性评分器。合成图只参与排序训练，其退化程度不代表真实水深。
+
+在验证输入的评分分布上确定第 72 和第 96 百分位，推理时根据原图评分连续调整 `paired_refine` 的频带、色彩和明暗两端。改动按通道去均值，整图均方根上限为 8/255。前向计算无需参考图或 CLIP 编码器。
+
+训练及评价运行 `python -u train_profile.py --order UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --order --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --order`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

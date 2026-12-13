@@ -12,6 +12,7 @@ MODELS = {
     'clip_preference': ('preference', 'clip_preference', 'Preference'),
     'scene_policy': ('policy', 'scene_policy', 'ScenePolicy'),
     'trajectory_patch': ('trajectory', 'trajectory_patch', 'TrajectoryPatch'),
+    'water_order': ('order', 'water_order', 'WaterOrder'),
 }
 
 
