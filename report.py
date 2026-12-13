@@ -52,7 +52,7 @@ def render():
                 'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard', 'edge_budget',
                 'offset_detail', 'offset_fit', 'adaptive_range'):
             steps = '沿用 '+p['source']
-        if m.startswith('anchor_'):
+        if m.startswith('anchor_') or m == 'contrast_profile':
             steps = f"{p['steps']} 张参考图"
         if m == 'risk_detail':
             steps = '岭回归'

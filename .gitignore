@@ -69,3 +69,5 @@
 !train_projection.py
 !error_diffusion.py
 !train_error.py
+!contrast_profile.py
+!train_profile.py

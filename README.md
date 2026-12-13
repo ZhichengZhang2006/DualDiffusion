@@ -361,6 +361,12 @@ python -u scene_queue.py --refine --cpu
 
 在 CPU 节点与 `render_pairs.py` 配套运行 `python -u train_error.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --error --cpu`。每域 3,600 步。五域测试和前序时延齐备、GPU 空闲后运行 `python -u scene_queue.py --error`。
 
+### 按亮度估计参考纹理强度
+
+`contrast_profile` 从同域的 `paired_refine` 出发，沿用 CLIP 清晰度和多频带能量的联合排序，取训练集中排在前 1/3 的参考图。在六个相互重叠的亮度区间内，统计 8×8 小块的细节、中频和色彩能量。先按图像取中位数，再跨图像取中位数，减少单张图像中大面积背景的影响。推理时按局部亮度插值，结合原图与恢复图之间的边缘一致性限制纹理修正。修正前去除每个颜色通道的均值，并根据输入与训练分布的距离限制整图改动。
+
+运行 `python -u train_profile.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --profile --cpu`。每域等待其局部修正版完成后独立估计参考统计量和测试。五域测试及前序时延完成、GPU 空闲时运行 `python -u scene_queue.py --profile`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

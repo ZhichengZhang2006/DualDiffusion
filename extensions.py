@@ -6,6 +6,7 @@ MODELS = {
     'paired_refine': ('refine', 'paired_refine', 'PairedRefine'),
     'tone_projection': ('projection', 'tone_projection', 'ToneProjection'),
     'error_diffusion': ('error', 'error_diffusion', 'ErrorDiffusion'),
+    'contrast_profile': ('profile', 'contrast_profile', 'ContrastProfile'),
 }
 
 
