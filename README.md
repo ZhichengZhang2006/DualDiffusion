@@ -425,6 +425,14 @@ CPU 训练及配套评价分别使用 `python -u train_trajectory.py UIEB UFO EU
 
 CPU 训练和评价分别运行 `python -u train_lean.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --lean --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --lean`。
 
+### 压缩模型的残留偏色
+
+`cast_path` 冻结同域 `lean_path`。对每张训练图整图推理，记录裁剪后结果相对参考图的三通道平均残差与均方误差。用压缩色调网络的输出、CLIP 条件区域特征以及区域统计量组成 168 维向量，通过正则化线性回归预测残余偏色。模型新增 507 个参数。
+
+验证时同时考虑均匀加权和按图像误差加权的拟合结果，分别缩放亮度与色度偏移，单通道偏移限于 ±0.04。用逐图平均残差和均方误差计算最终裁剪前的 PSNR 与 MSE，仅保留两项都不退步的候选，包含零修正。正式测试固定系数并使用实际裁剪结果。验证集的零修正表示该域保留压缩模型输出。
+
+运行 `python -u train_cast.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --cast --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --cast`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

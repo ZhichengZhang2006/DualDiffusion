@@ -60,7 +60,7 @@ def render():
             steps = f"{p['steps']} 张验证输入"
         if m == 'bounded_path':
             steps = f"{p['steps']} 对验证图"
-        if m in ('clip_preference', 'scene_policy', 'water_order'):
+        if m in ('clip_preference', 'scene_policy', 'water_order', 'cast_path'):
             steps = f"{p['steps']} 对训练图"
         if m == 'phase':
             steps += ' 张'
