@@ -535,6 +535,17 @@ python -u scene_queue.py --selective --cpu
 
 每域依赖 `gradient_path` 的权重、验证内积和测试完成标记。五域与前序时延就绪后运行 `python -u scene_queue.py --selective`。
 
+### 共同约束对比度与边缘恢复
+
+`balance_path` 复用 `gradient_path` 的参考梯度曲线。从跨通道修正后的同一幅底图出发，计算对比度、亮度边缘和色差边缘三项提议，按水体退化、分布距离和两步扩散变化调节强度。完整验证图上的内积含三项之间的交叉项，可以计入两项同时改变一处边缘的代价。相对共同底图，裁剪前验证平均 PSNR 的损失上限为 0.025 dB。最终结果仍需通过各域独立测试获得。
+
+```bash
+python -u train_gradient.py --balance UIEB LSUI EUVP-d EUVP-s UFO
+python -u scene_queue.py --balance --cpu
+```
+
+五域结果与前序时延就绪后运行 `python -u scene_queue.py --balance`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

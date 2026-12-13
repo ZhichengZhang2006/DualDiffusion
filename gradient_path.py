@@ -65,6 +65,9 @@ class GradientPath(ResponsePath):
 
     def directions_gradient(self, x):
         base = super().forward(x).clamp(0, 1)
+        return base, self.integrated_gradients(x, base)
+
+    def integrated_gradients(self, x, base):
         h, w = x.shape[-2:]
         edges = differences(self.transform(base))
         raw = differences(self.transform(x))
@@ -86,7 +89,7 @@ class GradientPath(ResponsePath):
         light = edit[:, :1]/math.sqrt(3)
         colour = (self.basis[1:].T @ edit[:, 1:].flatten(2)).reshape_as(base)
         mid = smooth(light, 5)
-        return base, (mid, light-mid, colour)
+        return mid, light-mid, colour
 
     def forward(self, x):
         base, edits = self.directions_gradient(x)
