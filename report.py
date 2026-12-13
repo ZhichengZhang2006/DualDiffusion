@@ -24,7 +24,7 @@ def render():
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                 'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget', 'coupled_diff',
-                'spectral_detail', 'offset_detail', 'offset_fit', 'pyramid_detail', 'adaptive_range')
+                'spectral_detail', 'offset_detail', 'offset_fit', 'pyramid_detail', 'adaptive_range', 'risk_detail')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -52,6 +52,8 @@ def render():
             steps = '沿用 '+p['source']
         if m.startswith('anchor_'):
             steps = f"{p['steps']} 张参考图"
+        if m == 'risk_detail':
+            steps = '岭回归'
         if m == 'phase':
             steps += ' 张'
             if v:

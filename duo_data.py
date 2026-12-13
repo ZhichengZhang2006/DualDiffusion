@@ -132,6 +132,9 @@ def export(mode, domain, device):
     if mode == 'adaptive_range':
         from adaptive_range import AdaptiveRange
         cls = AdaptiveRange
+    if mode == 'risk_detail':
+        from risk_detail import RiskDetail
+        cls = RiskDetail
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -182,7 +185,7 @@ if __name__ == '__main__':
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                                       'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
                                       'coupled_diff', 'spectral_detail', 'offset_detail', 'offset_fit',
-                                      'pyramid_detail', 'adaptive_range'])
+                                      'pyramid_detail', 'adaptive_range', 'risk_detail'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

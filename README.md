@@ -315,6 +315,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 运行 `python -u scene_queue.py --range --cpu`。每域独立测试时，从同一次推理读取两个中间结果。用各步修正前的逐图 MSE 由低到高分成四组，在 `changes.json` 记录每组的样本数、改善数和平均变化。分组仅用于事后分析，不参与预测或模型选择。前序时延与本组测试齐备、GPU 空闲后运行 `python -u scene_queue.py --range`。
 
+### 估计局部颜色变换的可靠性
+
+`risk_detail` 从同域 `pyramid_detail` 出发，保留原有三个混合系数，不加额外对比度。在配对训练数据上，用输入与参考图的联合二阶矩计算每个区域、每个频带变换后的相对平方误差。用 24 维局部描述和 48 维场景条件做岭回归，预测这一误差加平滑常数后的对数。推理时只用输入图像。预测值低于训练中位数时保留完整修正，从中位数到第 90 百分位逐渐减小修正，并保留至少 15%。在插值后的修正中减去通道均值。
+
+运行 `python -u scene_queue.py --risk --cpu`。各域的 `validation.json` 记录局部误差估计和训练集常数预测在验证集的差距。`test.json` 记录最终图像指标。前序时延及五域测试结束、GPU 空闲后运行 `python -u scene_queue.py --risk`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

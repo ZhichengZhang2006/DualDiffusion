@@ -35,17 +35,22 @@ class PyramidDetail(OffsetDetail):
         self.middle = TextureMatrix()
         self.register_buffer('blend', torch.zeros(3))
 
-    def bands(self, x):
+    def transport(self, x):
         base = super().forward(x).clamp(0, 1)
         image, raw = pyramid(x)
         _, current = pyramid(base)
         scene = context(self, describe(x), regions(x))
-        matrices = self.middle(inputs(image, statistics(raw)), scene)
+        features = inputs(image, statistics(raw))
+        matrices = self.middle(features, scene)
         n, _, _, h, w = raw.shape
         grid = matrices.flatten(2).transpose(1, 2).reshape(n, 27, h//8, w//8)
         field = resize(grid, (h, w)).reshape(n, 3, 3, 3, h, w)
         pred = (field*raw.unsqueeze(2)).sum(3)
-        residual = resize((pred-current).flatten(1, 2), x.shape[-2:])
+        return base, pred-current, features, scene
+
+    def bands(self, x):
+        base, delta, _, _ = self.transport(x)
+        residual = resize(delta.flatten(1, 2), x.shape[-2:])
         residual = residual-residual.mean((2, 3), keepdim=True)
         return base, residual.chunk(3, 1)
 

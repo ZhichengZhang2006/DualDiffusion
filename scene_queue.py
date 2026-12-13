@@ -17,7 +17,8 @@ OFFSET = '--offset' in sys.argv
 REFIT = '--refit' in sys.argv
 PYRAMID = '--pyramid' in sys.argv
 ADAPTIVE = '--range' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE)) > 1:
+RISK = '--risk' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE, RISK)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -36,21 +37,24 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
-if DETAIL or OFFSET or REFIT or PYRAMID or ADAPTIVE:
+if DETAIL or OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK:
     MODE, PREFIX = 'spectral_detail', 'detail'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
-if OFFSET or REFIT or PYRAMID or ADAPTIVE:
+if OFFSET or REFIT or PYRAMID or ADAPTIVE or RISK:
     MODE, PREFIX = 'offset_detail', 'offset'
     PARENTS += ('spectral_detail',)
-if REFIT or PYRAMID or ADAPTIVE:
+if REFIT or PYRAMID or ADAPTIVE or RISK:
     MODE, PREFIX = 'offset_fit', 'refit'
     PARENTS += ('offset_detail',)
-if PYRAMID or ADAPTIVE:
+if PYRAMID or ADAPTIVE or RISK:
     MODE, PREFIX = 'pyramid_detail', 'pyramid'
     PARENTS += ('offset_fit',)
-if ADAPTIVE:
+if ADAPTIVE or RISK:
     MODE = PREFIX = 'adaptive_range'
     PARENTS += ('pyramid_detail',)
+if RISK:
+    MODE = PREFIX = 'risk_detail'
+    PARENTS += ('adaptive_range',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -67,15 +71,24 @@ def evaluate_variant(domain, source):
     from edge_budget import EdgeBudget, compare
     from spectral_detail import OffsetDetail
     from adaptive_range import AdaptiveRange
+    from risk_detail import RiskDetail, fit_risk
     setup()
     torch.set_num_threads(2)
     folder = ROOT/domain/MODE
     folder.mkdir(exist_ok=True)
     parent = load(ROOT/domain/source/'best.pt')
     cls = {'region_guard': RegionGuard, 'scene_views': SceneViews,
-           'edge_budget': EdgeBudget, 'offset_detail': OffsetDetail, 'adaptive_range': AdaptiveRange}[MODE]
+           'edge_budget': EdgeBudget, 'offset_detail': OffsetDetail,
+           'adaptive_range': AdaptiveRange, 'risk_detail': RiskDetail}[MODE]
     net = cls().eval().to(memory_format=torch.channels_last)
-    net.load_state_dict(parent['net'])
+    if RISK:
+        net.load_state_dict(dict(net.state_dict(), **parent['net']))
+        summary = fit_risk(net, ROOT/domain)
+        write(summary, folder/'validation.json')
+        parent = dict(net=net.state_dict(), step=parent['step'])
+        print(domain, MODE, summary, flush=True)
+    else:
+        net.load_state_dict(parent['net'])
     save(parent, folder/'best.pt')
     write(dict(step=parent['step'], steps=parent['step'], device='cpu', source=source),
           folder/'progress.json')
@@ -109,9 +122,9 @@ def cpu():
                 if (ROOT/d/'detail_fit/complete.json').exists() and not marker(d, MODE).exists():
                     run(['train_detail.py', d], d+'/'+MODE+'.log')
                 continue
-            if VIEWS or GUARD or BUDGET or OFFSET or ADAPTIVE:
+            if VIEWS or GUARD or BUDGET or OFFSET or ADAPTIVE or RISK:
                 source = {'scene_views': 'scene_clip', 'region_guard': 'region_diff',
-                          'adaptive_range': 'pyramid_detail',
+                          'adaptive_range': 'pyramid_detail', 'risk_detail': 'pyramid_detail',
                           'edge_budget': 'edge_clip', 'offset_detail': 'spectral_detail'}[MODE]
                 if marker(d, source).exists() and not marker(d, MODE).exists():
                     evaluate_variant(d, source)

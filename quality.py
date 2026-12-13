@@ -120,6 +120,9 @@ def evaluate(folder, group, path):
     if folder.name == 'adaptive_range':
         from adaptive_range import AdaptiveRange
         cls = AdaptiveRange
+    if folder.name == 'risk_detail':
+        from risk_detail import RiskDetail
+        cls = RiskDetail
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])
