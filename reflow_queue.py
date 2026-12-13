@@ -8,6 +8,18 @@ from queue_jobs import DOMAINS, ROOT, idle, marker
 from standings import read, score
 
 
+def after_release():
+    # Utilization readings can lag a completed process. Only wait for a
+    # short interval after our own job. The slot still rechecks the GPU.
+    for _ in range(5):
+        time.sleep(2)
+        if (ROOT/'STOP').exists():
+            return False
+        if idle():
+            return True
+    return False
+
+
 def ready_pass():
     """Use gaps between training domains for completed CPU candidates."""
     targets = read(ROOT/'thresholds.json')
@@ -26,6 +38,8 @@ def ready_pass():
             if (ROOT/'STOP').exists() or not idle():
                 return False
             if not gpu_slot(['efficiency.py', mode, '--device', 'cuda'], 'latency.log'):
+                return False
+            if not after_release():
                 return False
             rows = score(ROOT, mode, targets)
         if len(rows) != 33 or not eligible(rows):
@@ -56,6 +70,8 @@ def main(tide=False):
         if not gpu_slot(args+[domain], domain+'/'+mode+'.log'):
             return
         if not marker(domain, mode).exists():
+            return
+        if not after_release():
             return
     if tide and not ready_pass():
         return
