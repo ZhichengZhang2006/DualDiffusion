@@ -25,10 +25,23 @@ def distribution(delta):
 def integrate(rhs, penalty):
     # Even extension implements a zero normal derivative at each image edge.
     h, w = rhs.shape[-2:]
-    ext = torch.cat([rhs, rhs.flip(-1)], -1)
-    ext = torch.cat([ext, ext.flip(-2)], -2)
     def eigen(k, n):
         return 2-2*(torch.arange(k, device=rhs.device, dtype=rhs.dtype)*(math.pi/n)).cos()
+    if rhs.is_cuda:
+        # The same Neumann operator is diagonal in an orthonormal DCT-II
+        # basis. Use dense products on virtual GPUs without working cuFFT.
+        def basis(n):
+            k = torch.arange(n, dtype=torch.float64, device=rhs.device)
+            mat = torch.cos((math.pi/n)*k[:, None]*(k[None, :]+.5))*math.sqrt(2/n)
+            mat[0].mul_(math.sqrt(.5))
+            return mat.to(rhs.dtype)
+        left = basis(h)
+        right = left if w == h else basis(w)
+        denom = penalty+eigen(h, h)[:, None]+eigen(w, w)[None, :]
+        freq = (left @ rhs @ right.T)/denom
+        return left.T @ freq @ right
+    ext = torch.cat([rhs, rhs.flip(-1)], -1)
+    ext = torch.cat([ext, ext.flip(-2)], -2)
     denom = penalty+eigen(2*h, h)[:, None]+eigen(w+1, w)[None, :]
     field = torch.fft.irfft2(torch.fft.rfft2(ext)/denom, s=(2*h, 2*w))
     return field[:, :, :h, :w]

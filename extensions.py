@@ -25,6 +25,7 @@ MODELS = {
     'gradient_path': ('gradient', 'gradient_path', 'GradientPath'),
     'selective_path': ('selective', 'selective_path', 'SelectivePath'),
     'balance_path': ('balance', 'balance_path', 'BalancePath'),
+    'reflow_path': ('reflow', 'bridge_path', 'BridgePath'),
 }
 
 
