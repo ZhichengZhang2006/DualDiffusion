@@ -17,6 +17,7 @@ MODELS = {
     'lean_path': ('lean', 'lean_path', 'LeanPath'),
     'cast_path': ('cast', 'cast_path', 'CastPath'),
     'radiance_path': ('radiance', 'radiance_path', 'RadiancePath'),
+    'graph_path': ('graph', 'graph_path', 'GraphPath'),
 }
 
 

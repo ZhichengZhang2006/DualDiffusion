@@ -88,3 +88,5 @@
 !train_cast.py
 !radiance_path.py
 !train_radiance.py
+!graph_path.py
+!train_graph.py

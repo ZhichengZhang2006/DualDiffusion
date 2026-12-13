@@ -441,6 +441,21 @@ CPU 训练和评价分别运行 `python -u train_lean.py UIEB UFO EUVP-s LSUI EU
 
 运行 `python -u train_radiance.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --radiance --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --radiance`。
 
+### 区域间共享扩散状态
+
+`graph_path` 从同域 `radiance_path` 初始化。把整张图分为 8×8 个区域，每次去噪时用局部特征、颜色和当前状态计算区域间的相似度。第一次预测只依赖图像，第二次加入上一步的去噪结果。速度预测器同时接收相邻特征的加权差和相对于整图均值的偏移。局部卷积分支也使用更新后的扩散轨迹。新增 456 个参数。
+
+训练时只更新速度预测器和区域通信层。用同域 `pyramid_detail` 在训练集和验证集上留下的区域误差估计更新的收益，同时保留配对重建和随机时刻的速度损失。验证每 200 步选一次权重，包含消息层输出为零的初始状态。验证代理没有模拟后续卷积、亮度映射和裁剪，最终指标来自整图独立测试。
+
+准备好对应域的 `scene_fit`、`error_diffusion` 缓存及 `radiance_path` 权重后运行。第二行可与第一行并行，按域等待测试完成。
+
+```bash
+python -u train_graph.py LSUI EUVP-d UIEB UFO EUVP-s
+python -u scene_queue.py --graph --cpu
+```
+
+五域测试和前序时延测量完成后，在空闲 GPU 上运行 `python -u scene_queue.py --graph`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
