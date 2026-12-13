@@ -393,6 +393,14 @@ CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP
 
 在 CPU 节点运行 `python -u train_policy.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --policy --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --policy`。
 
+### 将区域扩散轨迹对齐到局部修正窗口
+
+`trajectory_patch` 从同域 `paired_refine` 初始化，冻结中尺度主干和 CLIP 条件区域扩散网络。对 8×8 网格上的每个位置，取第一次和第二次去噪得到的干净残差估计、二者之差以及原条件向量。将这些量映射为逐位置的通道增益和偏置，调节局部修正网络。新增映射的最后一层从零开始。推理只使用输入图像。
+
+沿用原有 15×15 窗口和 5×5 目标。按生成缓存时的分块顺序及 seed 42 恢复每个窗口的位置，对应到卷积所用的 9×9 区域。每批从 12 张图各取 8 个窗口，先在每张图内汇总平方误差，再取对数。训练 3200 步，每 400 步在验证集按窗口 SSIM、均方误差及逐图估计 PSNR 选权重，候选包含初始化模型。正式测试按整图计分。由于训练目标也有变动，和局部修正版的差值不能单独归因于扩散轨迹。
+
+CPU 训练及配套评价分别使用 `python -u train_trajectory.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --trajectory --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --trajectory`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

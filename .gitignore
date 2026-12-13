@@ -77,3 +77,5 @@
 !clip_preference.py
 !scene_policy.py
 !train_policy.py
+!trajectory_patch.py
+!train_trajectory.py
