@@ -409,6 +409,14 @@ CPU 训练及配套评价分别使用 `python -u train_trajectory.py UIEB UFO EU
 
 训练及评价运行 `python -u train_profile.py --order UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --order --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --order`。
 
+### 在扩散轨迹输出上约束对比度修正
+
+`bounded_path` 使用同域 `trajectory_patch` 的恢复网络，另从 `water_order` 读取退化评分器及其两个分位点。根据原图评分，将修正分为低频亮度、细节和色彩三部分。每个域在全部验证图上计算三项修正与真实误差之间的内积及交叉项，共用一次前向结果求解 2197 组系数的裁剪前误差。
+
+选择时限制平均 PSNR 降幅不超过 0.08 dB、平均 MSE 增幅不超过 1.8%、局部结构误差代理量增幅不超过 0.00085，再按三个分量的加权对数增益选择。候选包含全零系数。这些限制只针对验证集，独立测试时固定系数，对裁剪后的整图计分。每张图只需一次恢复网络前向。
+
+运行 `python -u train_bounded.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --bounded --cpu`。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --bounded`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

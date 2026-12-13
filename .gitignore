@@ -80,3 +80,5 @@
 !trajectory_patch.py
 !train_trajectory.py
 !water_order.py
+!bounded_path.py
+!train_bounded.py
