@@ -22,7 +22,7 @@ def render():
                 'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
-                'scale_clip', 'scale_adapt', 'transport_clip')
+                'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -91,29 +91,31 @@ def render():
                          f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
     lines += ['', '未列出的对照尚无成绩。', '']
     curves = []
-    for d in DOMAINS:
-        folder = ROOT/d/'transport_clip'
+    for d, mode in ((d, m) for d in DOMAINS for m in ('transport_clip', 'scene_clip')):
+        folder = ROOT/d/mode
         val = read(folder/'validation.json')
         if not val:
             continue
         parts = val['parent_mse_components']
         blend = val['selected_before_clip']
         parent = read(marker(d, 'scale_adapt'))
-        test = read(marker(d, 'transport_clip'))
+        test = read(marker(d, mode))
         cfg = read(folder/'config.json')
         delta = ['—']*3
         if (test and parent and cfg.get('parent_step') == parent['step']
                 and test['hw'] == parent['hw'] == [256, 256] and test['n'] == parent['n']):
             delta = [f"{test[k]-parent[k]:+.6f}" for k in ('psnr', 'ssim', 'mse')]
         values = [f"{parts[k]:.3f}" for k in ('channel_mean', 'spatial', 'detail')]
-        curves.append('| ' + ' | '.join([d, *values, f"{blend['shift']:.2f}",
-                                          f"{blend['curve']:.2f}", *delta])+' |')
+        strength = blend['spatial' if mode == 'scene_clip' else 'curve']
+        curves.append('| ' + ' | '.join([d, mode, *values, f"{blend['shift']:.2f}",
+                                          f"{strength:.2f}", *delta])+' |')
     if curves:
-        lines += ['## 颜色曲线的误差分析', '',
+        lines += ['## 整图颜色与区域修正的误差分析', '',
                   '前三项是校正前 scale_adapt 在验证集上的 MSE 分量。两个强度由验证集选择。'
-                  '后三项是 transport_clip 相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
-                  '| 训练域 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线强度 | ΔPSNR | ΔSSIM | ΔMSE |',
-                  '|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']
+                  '第二个强度对应 transport_clip 的亮度曲线或 scene_clip 的空间修正。'
+                  '后三项是各自相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
+                  '| 训练域 | 方案 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线或空间强度 | ΔPSNR | ΔSSIM | ΔMSE |',
+                  '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']
     duo = read(ROOT/'DUO/splits.json')
     if duo:
         counts = duo['images']

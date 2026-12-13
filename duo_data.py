@@ -80,6 +80,7 @@ def export(mode, domain, device):
     from grid_clip import MODES as GRIDS
     from scale_clip import MODES as SCALES
     from transport_clip import TransportClip
+    from scene_clip import SceneClip
     from fit import load, write
     from queue_jobs import idle
     if device == 'cuda' and not idle():
@@ -97,6 +98,8 @@ def export(mode, domain, device):
     cls = SCALES.get(mode, GRIDS.get(mode, cls))
     if mode == 'transport_clip':
         cls = TransportClip
+    if mode == 'scene_clip':
+        cls = SceneClip
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -144,7 +147,7 @@ if __name__ == '__main__':
     p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all',
                                       'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
-                                      'scale_clip', 'scale_adapt', 'transport_clip'])
+                                      'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

@@ -27,6 +27,7 @@ from field_clip import FieldClip
 from grid_clip import MODES as GRIDS
 from scale_clip import MODES as SCALES
 from transport_clip import TransportClip
+from scene_clip import SceneClip
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -85,6 +86,8 @@ def evaluate(folder, group, path):
     cls = SCALES.get(folder.name, GRIDS.get(folder.name, cls))
     if folder.name == 'transport_clip':
         cls = TransportClip
+    if folder.name == 'scene_clip':
+        cls = SceneClip
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])
