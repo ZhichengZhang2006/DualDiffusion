@@ -107,3 +107,5 @@
 !reflow_queue.py
 !flow_prior.py
 !train_prior.py
+!veil_path.py
+!train_veil.py

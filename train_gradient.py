@@ -12,7 +12,7 @@ from pairs import ROOT, save
 
 
 @torch.no_grad()
-def fit(root, net, out, joint=False):
+def moments(root, directions, out):
     data = torch.load(str(root/'val.pt'), map_location='cpu', mmap=True)['images']
     stats = []
     for k in range(0, len(data), 48):
@@ -23,7 +23,7 @@ def fit(root, net, out, joint=False):
             rows = []
             for batch in data[k:k+48].split(4):
                 x, ref = batch.float().div_(255).unbind(1)
-                base, edits = net.directions_gradient(x)
+                base, edits = directions(x)
                 v = torch.stack([base-ref]+[p.expand_as(base) for p in edits], 1)
                 local = v-smooth(v.flatten(0, 1), 5).reshape_as(v)
                 var = (smooth(ref.square(), 5)-smooth(ref, 5).square()).clamp_min(0)
@@ -33,7 +33,15 @@ def fit(root, net, out, joint=False):
         stats.append(block)
         write(dict(step=k+len(block), steps=len(data), device='cpu'), out/'progress.json')
         print(root.name, 'validation', k+len(block), 'of', len(data), flush=True)
-    error, texture = torch.cat(stats).double().unbind(1)
+    return torch.cat(stats).double()
+
+
+@torch.no_grad()
+def fit(root, net, out, joint=False):
+    stats = moments(root, net.directions_gradient, out)
+    if stats is None:
+        return
+    error, texture = stats.unbind(1)
     levels = torch.linspace(0, 1.5, 13, dtype=torch.double)
     weights = torch.cartesian_prod(levels, levels, levels)
     w = F.pad(weights, (1, 0), value=1.)
@@ -53,7 +61,7 @@ def fit(root, net, out, joint=False):
     utility = (torch.log1p(size*weights)*w.new_tensor(priorities)).sum(1)
     choice = int(utility.masked_fill(~eligible, -torch.inf).argmax())
     net.gradient_mix.copy_(weights[choice])
-    return dict(n=len(data), before_clipping=True, weights=net.gradient_mix.tolist(),
+    return dict(n=len(stats), before_clipping=True, weights=net.gradient_mix.tolist(),
                 eligible=int(eligible.sum()), delta_psnr=float(dp[choice]),
                 delta_mse=float(dm[choice]), structure_cost=float(ds[choice]))
 
