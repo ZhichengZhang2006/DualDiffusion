@@ -90,6 +90,30 @@ def render():
             lines.append(f'- {d} 的 {arm} 相对 {ref} 变化为 PSNR {diff[0]:+.4f} dB，'
                          f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
     lines += ['', '未列出的对照尚无成绩。', '']
+    curves = []
+    for d in DOMAINS:
+        folder = ROOT/d/'transport_clip'
+        val = read(folder/'validation.json')
+        if not val:
+            continue
+        parts = val['parent_mse_components']
+        blend = val['selected_before_clip']
+        parent = read(marker(d, 'scale_adapt'))
+        test = read(marker(d, 'transport_clip'))
+        cfg = read(folder/'config.json')
+        delta = ['—']*3
+        if (test and parent and cfg.get('parent_step') == parent['step']
+                and test['hw'] == parent['hw'] == [256, 256] and test['n'] == parent['n']):
+            delta = [f"{test[k]-parent[k]:+.6f}" for k in ('psnr', 'ssim', 'mse')]
+        values = [f"{parts[k]:.3f}" for k in ('channel_mean', 'spatial', 'detail')]
+        curves.append('| ' + ' | '.join([d, *values, f"{blend['shift']:.2f}",
+                                          f"{blend['curve']:.2f}", *delta])+' |')
+    if curves:
+        lines += ['## 颜色曲线的误差分析', '',
+                  '前三项是校正前 scale_adapt 在验证集上的 MSE 分量。两个强度由验证集选择。'
+                  '后三项是 transport_clip 相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
+                  '| 训练域 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线强度 | ΔPSNR | ΔSSIM | ΔMSE |',
+                  '|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']
     duo = read(ROOT/'DUO/splits.json')
     if duo:
         counts = duo['images']
