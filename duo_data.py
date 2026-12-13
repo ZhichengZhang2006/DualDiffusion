@@ -78,6 +78,7 @@ def export(mode, domain, device):
     from tone_joint import ToneJoint
     from field_clip import FieldClip
     from grid_clip import MODES as GRIDS
+    from scale_clip import MODES as SCALES
     from fit import load, write
     from queue_jobs import idle
     if device == 'cuda' and not idle():
@@ -92,7 +93,7 @@ def export(mode, domain, device):
     cls = ToneJoint if mode == 'tone_joint' else PRESERVE.get(mode, PALETTES.get(mode, cls))
     if mode == 'field_clip':
         cls = FieldClip
-    cls = GRIDS.get(mode, cls)
+    cls = SCALES.get(mode, GRIDS.get(mode, cls))
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -139,7 +140,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser()
     p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all',
                                       'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
-                                      'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor'])
+                                      'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor', 'scale_clip', 'scale_adapt'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

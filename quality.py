@@ -25,6 +25,7 @@ from moment_diffusion import MODES as MOMENTS, MomentStudent
 from tone_joint import ToneJoint
 from field_clip import FieldClip
 from grid_clip import MODES as GRIDS
+from scale_clip import MODES as SCALES
 from pairs import DATA, ROOT
 from queue_jobs import DOMAINS
 
@@ -80,7 +81,7 @@ def evaluate(folder, group, path):
         cls = ToneJoint
     if folder.name == 'field_clip':
         cls = FieldClip
-    cls = GRIDS.get(folder.name, cls)
+    cls = SCALES.get(folder.name, GRIDS.get(folder.name, cls))
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

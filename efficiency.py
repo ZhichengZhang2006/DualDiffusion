@@ -21,6 +21,7 @@ from moment_diffusion import MODES as MOMENTS, MomentStudent
 from tone_joint import ToneJoint
 from field_clip import FieldClip
 from grid_clip import MODES as GRIDS
+from scale_clip import MODES as SCALES
 
 
 @torch.no_grad()
@@ -51,7 +52,7 @@ def measure(mode, device):
         cls = ToneJoint
     if mode == 'field_clip':
         cls = FieldClip
-    cls = GRIDS.get(mode, cls)
+    cls = SCALES.get(mode, GRIDS.get(mode, cls))
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

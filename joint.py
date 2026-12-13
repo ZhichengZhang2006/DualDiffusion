@@ -49,14 +49,15 @@ def live_transfer(z, y, delta, support, confidence):
     return (dist*weight).sum() / support.sum().clamp_min(1), weight.mean()
 
 
-def train(domain, steps, tone=False, field=False, grid=False):
+def train(domain, steps, tone=False, field=False, grid=False, multiscale=False):
     setup()
     root = ROOT/domain
+    grid = grid or multiscale
     field = field or grid
     tone = tone or field
     mode = 'field_clip' if field else ('tone_joint' if tone else 'joint')
     if grid:
-        mode = 'grid_clip'
+        mode = 'scale_clip' if multiscale else 'grid_clip'
     out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
@@ -67,6 +68,8 @@ def train(domain, steps, tone=False, field=False, grid=False):
             from field_clip import build, margins
         if grid:
             from grid_clip import build, contrast_loss, shift_main
+        if multiscale:
+            from scale_clip import build, cross_scale
         model, parent_step = build(root)
         descriptor = load(root/'train_palette.pt')[0].cuda()
     else:
@@ -118,6 +121,8 @@ def train(domain, steps, tone=False, field=False, grid=False):
             if grid:
                 groups.append(dict(params=model.grid.parameters()))
                 rates = [.000018, .00004, .00004, .00009, .00014, .0008]
+                if multiscale:
+                    rates = [.000024, .00005, .00005, .00010, .00016, .00022]
     opt = torch.optim.AdamW(groups, weight_decay=.0001)
     cfg = dict(domain=domain, mode=mode, steps=steps, seed=SEED, batch=8,
                rates=rates, parent_step=parent_step, clip_every=4)
@@ -134,6 +139,7 @@ def train(domain, steps, tone=False, field=False, grid=False):
         torch.set_rng_state(state['cpu_rng'])
     print('resume', first, flush=True)
     start = time.time()
+    last_scale = {}
     for i in range(first+1, steps+1):
         j = torch.randint(len(aux), (2,), device='cuda')
         ids = torch.cat([main[torch.randint(len(main), (6,), device='cuda')], aux[j]])
@@ -169,6 +175,10 @@ def train(domain, steps, tone=False, field=False, grid=False):
             loss = loss+.025*diffusion+.01*margin+.15*structure
         if grid:
             loss = loss+.025*contrast_loss(z, y)+2*mse.mean()
+        if multiscale and i % 2:
+            paired, agreement, useful = cross_scale(model, x, y, z, changes[ids], structure_loss)
+            loss = loss+.55*paired+.45*agreement
+            last_scale = dict(alternate=paired.detach(), consistency=agreement.detach(), benefit=useful)
         if semantic:
             alignment = semantic_loss(encoder, z.clamp(0, 1), pairs[ids])
             loss = loss+.08*alignment
@@ -183,6 +193,8 @@ def train(domain, steps, tone=False, field=False, grid=False):
                        active=float(active))
             if field:
                 row.update(velocity=float(diffusion), margin=float(margin))
+            if multiscale:
+                row.update({k: float(v) for k, v in last_scale.items()})
             if semantic:
                 row['clip'] = float(alignment)
             write(row, out/'progress.json')
@@ -212,5 +224,6 @@ if __name__ == '__main__':
     parser.add_argument('--tone', action='store_true')
     parser.add_argument('--field', action='store_true')
     parser.add_argument('--grid', action='store_true')
+    parser.add_argument('--scale', action='store_true')
     args = parser.parse_args()
-    train(args.domain, args.steps, args.tone, args.field, args.grid)
+    train(args.domain, args.steps, args.tone, args.field, args.grid, args.scale)

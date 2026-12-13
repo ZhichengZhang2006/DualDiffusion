@@ -15,6 +15,9 @@ def main(mode):
         if mode == 'grid_clip':
             flag = '--grid'
             steps = {'LSUI': '12800', 'UIEB': '4000', 'EUVP-d': '4800'}.get(d, '8000')
+        if mode == 'scale_clip':
+            flag = '--scale'
+            steps = {'LSUI': '19200', 'UIEB': '4000'}.get(d, '8000')
         path = ROOT/d/(mode+'.log')
         while not (ROOT/'STOP').exists() and not marker(d, mode).exists():
             offset = path.stat().st_size if path.exists() else 0
@@ -37,7 +40,11 @@ def main(mode):
     # Earlier candidates are independently scored. The detector is only
     # launched when the remaining four results can still meet the goal.
     earlier = ('joint', 'palette_rank', 'texture_rank')
-    if mode == 'grid_clip':
+    if mode == 'scale_clip':
+        earlier += ('tone_joint', 'field_clip', 'grid_clip', 'grid_anchor')
+        finish(mode, earlier)
+        finish('scale_adapt', earlier+(mode,))
+    elif mode == 'grid_clip':
         earlier += ('tone_joint', 'field_clip')
         finish(mode, earlier)
         finish('grid_anchor', earlier+(mode,))
@@ -46,16 +53,18 @@ def main(mode):
 
 
 def quality(mode):
-    if mode == 'grid_clip':
+    if mode in ('grid_clip', 'scale_clip'):
+        variant_name = 'grid_anchor' if mode == 'grid_clip' else 'scale_adapt'
+        log = mode.split('_')[0]+'_quality.log'
         while not (ROOT/'STOP').exists():
             for d in DOMAINS:
-                if marker(d, mode).exists() and not marker(d, 'grid_anchor').exists():
-                    run(['grid_clip.py', d], d+'/grid_anchor.log')
-                    for variant in (mode, 'grid_anchor'):
+                if marker(d, mode).exists() and not marker(d, variant_name).exists():
+                    run([mode+'.py', d], d+'/'+variant_name+'.log')
+                    for variant in (mode, variant_name):
                         if d == 'UIEB':
-                            run(['efficiency.py', variant], 'grid_quality.log')
-                        run(['quality.py', variant], 'grid_quality.log')
-            if all(marker(d, 'grid_anchor').exists() for d in DOMAINS):
+                            run(['efficiency.py', variant], log)
+                        run(['quality.py', variant], log)
+            if all(marker(d, variant_name).exists() for d in DOMAINS):
                 return
             time.sleep(30)
         return
@@ -78,8 +87,10 @@ if __name__ == '__main__':
     cpu = '--quality' in sys.argv
     field = '--field' in sys.argv
     key = 'grid' if '--grid' in sys.argv else ('field' if field else 'tone')
+    if '--scale' in sys.argv:
+        key = 'scale'
     name = key+('_quality.lock' if cpu else '_queue.lock')
     with open(ROOT/name, 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        (quality if cpu else main)({'grid': 'grid_clip', 'field': 'field_clip',
+        (quality if cpu else main)({'scale': 'scale_clip', 'grid': 'grid_clip', 'field': 'field_clip',
                                     'tone': 'tone_joint'}[key])

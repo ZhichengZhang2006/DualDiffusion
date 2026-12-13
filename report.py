@@ -21,7 +21,8 @@ def render():
                 'views', 'phase', 'aligned', 'aligned_pair', 'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
                 'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
-                'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor')
+                'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
+                'scale_clip', 'scale_adapt')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -37,7 +38,7 @@ def render():
             values = ['—']*5
         backend = p.get('device', 'cuda')
         steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
-        if m.startswith(('preserve_', 'texture_')) or m == 'grid_anchor':
+        if m.startswith(('preserve_', 'texture_')) or m in ('grid_anchor', 'scale_adapt'):
             steps = '沿用 '+p['source']
         if m.startswith('anchor_'):
             steps = f"{p['steps']} 张参考图"

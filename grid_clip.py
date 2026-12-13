@@ -81,6 +81,9 @@ class GridAnchor(GridClip):
 
     def forward(self, x):
         s = super().forward(x).clamp(0, 1)
+        return self.adjusted(x, s)
+
+    def adjusted(self, x, s):
         parts = decompose(s)
         amount = (.5*(self.anchor/scales(parts)-1)).clamp_min(0)
         low, mid, high, colour = torch.minimum(amount, self.limits).chunk(4, 1)
