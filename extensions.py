@@ -21,6 +21,7 @@ MODELS = {
     'consensus_path': ('consensus', 'consensus_path', 'ConsensusPath'),
     'response_path': ('response', 'response_path', 'ResponsePath'),
     'decoded_path': ('decoded', 'response_path', 'ResponsePath'),
+    'bridge_path': ('bridge', 'bridge_path', 'BridgePath'),
 }
 
 

@@ -58,6 +58,15 @@ class FieldClip(ToneJoint):
     def refine_field(self, image, rank, features, field, condition):
         return image
 
+    def solve_field(self, h, condition, source, mean):
+        # Two deterministic DDIM rotations, from the noise mean at t=1.
+        zeros = source.new_zeros(len(h), 1, 1, 1)
+        ones = torch.ones_like(zeros)
+        mid = ones*math.sqrt(.5)
+        state = torch.zeros_like(h[:, :6])
+        half = -mid*self.predict(h, condition, state, zeros, ones)
+        return mid*(half-self.predict(h, condition, half, mid, mid))
+
     def forward(self, x, descriptor=None, target=None, clip_change=None):
         s = super().forward(x, descriptor).clamp(0, 1)
         xm, xs = statistics(x)
@@ -67,13 +76,7 @@ class FieldClip(ToneJoint):
         h = self.field(torch.cat([xm-.5, sm-.5, xs*5, ss*5, cross, reduce8(rank)-.5], 1))
         sd, avg = torch.std_mean(h, dim=(2, 3), unbiased=False)
         condition = self.margin(torch.cat([avg, sd], 1))
-        # Two deterministic DDIM rotations, from the noise mean at t=1.
-        zeros = x.new_zeros(len(x), 1, 1, 1)
-        ones = torch.ones_like(zeros)
-        mid = ones*math.sqrt(.5)
-        state = torch.zeros_like(h[:, :6])
-        half = -mid*self.predict(h, condition, state, zeros, ones)
-        clean = mid*(half-self.predict(h, condition, half, mid, mid))
+        clean = self.solve_field(h, condition, s, sm)
         shift, log_gain = clean.chunk(2, 1)
         def full(v):
             return F.interpolate(v, size=s.shape[-2:], mode='bilinear', align_corners=False)
@@ -87,7 +90,7 @@ class FieldClip(ToneJoint):
             ym, ys = statistics(target)
             field = torch.cat([((ym-sm)/.05).clamp(-3, 3),
                                ((ys/ss).log()/.25).clamp(-2, 2)], 1)
-            angle = torch.rand_like(zeros)*(math.pi/2)
+            angle = torch.rand(len(x), 1, 1, 1, device=x.device, dtype=x.dtype)*(math.pi/2)
             a, b = angle.cos(), angle.sin()
             noise = torch.randn_like(field)
         velocity = self.predict(h, condition, a*field+b*noise, a, b)
