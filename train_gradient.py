@@ -12,7 +12,7 @@ from pairs import ROOT, save
 
 
 @torch.no_grad()
-def moments(root, directions, out):
+def moments(root, directions, out, device='cpu'):
     data = torch.load(str(root/'val.pt'), map_location='cpu', mmap=True)['images']
     stats = []
     for k in range(0, len(data), 48):
@@ -22,13 +22,13 @@ def moments(root, directions, out):
         if not path.exists():
             rows = []
             for batch in data[k:k+48].split(4):
-                x, ref = batch.float().div_(255).unbind(1)
+                x, ref = batch.to(device).float().div_(255).unbind(1)
                 base, edits = directions(x)
                 v = torch.stack([base-ref]+[p.expand_as(base) for p in edits], 1)
                 local = v-smooth(v.flatten(0, 1), 5).reshape_as(v)
                 var = (smooth(ref.square(), 5)-smooth(ref, 5).square()).clamp_min(0)
                 rows.append(torch.stack([gram(v), gram(local/(2*var[:, None]+.0009).sqrt())], 1))
-            save(torch.cat(rows), path)
+            save(torch.cat(rows).cpu(), path)
         block = load(path)
         stats.append(block)
         write(dict(step=k+len(block), steps=len(data), device='cpu'), out/'progress.json')
@@ -38,7 +38,7 @@ def moments(root, directions, out):
 
 @torch.no_grad()
 def fit(root, net, out, joint=False):
-    stats = moments(root, net.directions_gradient, out)
+    stats = moments(root, net.directions_gradient, out, next(net.parameters()).device)
     if stats is None:
         return
     error, texture = stats.unbind(1)
