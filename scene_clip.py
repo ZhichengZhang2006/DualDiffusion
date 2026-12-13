@@ -81,3 +81,21 @@ class SceneClip(AdaptiveAnchor):
     def forward(self, x):
         base, dc, spatial = self.parts(x)
         return base+self.mix[0]*dc+self.mix[1]*spatial
+
+
+class SceneViews(SceneClip):
+    """Add only the signed luminance detail shared by all views and the input."""
+    def forward(self, x):
+        views = torch.cat([x, x.flip(-1), x.flip(-2), x.flip((-1, -2))])
+        a, b, c, d = super().forward(views).chunk(4)
+        aligned = torch.stack([a, b.flip(-1), c.flip(-2), d.flip((-1, -2))], 1)
+        mean = aligned.mean(1)
+        rgb = torch.cat([aligned, x[:, None]], 1)
+        gray = .299*rgb[:, :, 0]+.587*rgb[:, :, 1]+.114*rgb[:, :, 2]
+        edge = gray-F.avg_pool2d(gray, 3, stride=1, padding=1, count_include_pad=False)
+        lo, hi = torch.aminmax(edge, dim=1, keepdim=True)
+        common = lo.clamp_min(0)+hi.clamp_max(0)
+        energy = F.avg_pool2d(common.square(), 5, stride=1, padding=2, count_include_pad=False)
+        gain = .18*(energy/(energy+.00004))/(1+energy/.004)
+        detail = gain*common
+        return mean+detail-detail.mean((2, 3), keepdim=True)

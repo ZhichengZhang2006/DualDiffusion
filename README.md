@@ -229,6 +229,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在五域测试完成、`scale_clip`、`scale_adapt` 和 `transport_clip` 都已记录时延且 GPU 空闲后，运行 `python -u scene_queue.py` 测量本组时延并判断是否需要检测。
 
+### 四个方向一致的亮度边缘
+
+`scene_views` 复用同域 `scene_clip` 的完整权重。将原始方向、水平翻转、垂直翻转和双向翻转放入一个批次，恢复原方向后求均值。对齐后的四个结果和原图分别减去 3×3 局部亮度均值。只有五个高频响应同号时才取最小绝对幅度，使用局部能量抑制弱响应和过强边缘。补偿量减去空间均值后再加到 RGB 结果，最后裁剪到有效范围。
+
+在共享 CPU 节点运行 `python -u scene_queue.py --views --cpu`，按域等候 `scene_clip` 并独立测试。在其余组的时延和本组五域测试完成、主节点 GPU 空闲后运行 `python -u scene_queue.py --views`。统计一套参数和四次增强计算，单张输入的耗时包含四个方向。该组同时改变方向平均和细节补偿，无法单独推断各自贡献。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
