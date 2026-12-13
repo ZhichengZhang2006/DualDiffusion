@@ -482,6 +482,19 @@ python -u scene_queue.py --response --cpu
 
 每个域都需要 `consensus_path/val_*.pt` 和相应的测试记录。五域测试和前序时延完成后，在空闲 GPU 上运行 `python -u scene_queue.py --response`。
 
+### 依据整图误差训练局部恢复分支
+
+`decoded_path` 保持 `response_path` 的推理结构。在每个域的训练集和验证集上执行完整前向，保存每张图的实际均方误差、场景编码、区域扩散轨迹和 64 个对齐窗口。每个窗口覆盖 15×15 输入和 5×5 输出。训练时固定初始网络的后续颜色与对比度修正，使用局部卷积的新输出替换原预测。按整图误差分配对数损失的梯度权重，另保留线性误差、绝对误差、局部结构损失以及对原始输出的约束。
+
+每域微调 4000 步，每 400 步按验证窗口的 PSNR 一阶变化估计、MSE 变化和 SSIM 选择权重，初始权重参与选择。窗口估计不计入正式成绩。独立测试时重新计算全部后续修正，使用整张图计算指标。
+
+```bash
+python -u train_decoded.py UIEB UFO EUVP-s LSUI EUVP-d
+python -u scene_queue.py --decoded --cpu
+```
+
+采集过程按 48 张图保存。中断后从已完成的块和最近一次优化器断点恢复。五域测试和前序时延完成后，在空闲 GPU 上运行 `python -u scene_queue.py --decoded`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

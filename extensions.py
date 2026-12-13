@@ -20,6 +20,7 @@ MODELS = {
     'graph_path': ('graph', 'graph_path', 'GraphPath'),
     'consensus_path': ('consensus', 'consensus_path', 'ConsensusPath'),
     'response_path': ('response', 'response_path', 'ResponsePath'),
+    'decoded_path': ('decoded', 'response_path', 'ResponsePath'),
 }
 
 
