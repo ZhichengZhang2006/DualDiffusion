@@ -19,6 +19,7 @@ from palette import PALETTES
 from spatial_palette import SPATIAL, PRESERVE
 from moment_diffusion import MODES as MOMENTS, MomentStudent
 from tone_joint import ToneJoint
+from field_clip import FieldClip
 
 
 @torch.no_grad()
@@ -47,6 +48,8 @@ def measure(mode, device):
         cls = MomentStudent
     if mode == 'tone_joint':
         cls = ToneJoint
+    if mode == 'field_clip':
+        cls = FieldClip
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

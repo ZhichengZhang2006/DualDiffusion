@@ -112,7 +112,7 @@ def report(root):
              'anchor_clip', 'anchor_all', 'anchor_single', 'anchor_rank',
              'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
              'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
-             'moment_clip', 'moment_plain', 'tone_joint']
+             'moment_clip', 'moment_plain', 'tone_joint', 'field_clip']
     lines = ['## UIE-data 排名', '',
              '单个方案独立插入工作簿主表。重复的效率列统一按 Sheet4 计算。排除消融表和原始图行，'
              '同分排在已有值之后，缺测项不计胜。DUO 使用 640×640，其余测试使用 256×256。'

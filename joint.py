@@ -49,16 +49,19 @@ def live_transfer(z, y, delta, support, confidence):
     return (dist*weight).sum() / support.sum().clamp_min(1), weight.mean()
 
 
-def train(domain, steps, tone=False):
+def train(domain, steps, tone=False, field=False):
     setup()
     root = ROOT/domain
-    mode = 'tone_joint' if tone else 'joint'
+    tone = tone or field
+    mode = 'field_clip' if field else ('tone_joint' if tone else 'joint')
     out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
     if tone:
         from tone_joint import build, frequency_loss
+        if field:
+            from field_clip import build, margins
         model, parent_step = build(root)
         descriptor = load(root/'train_palette.pt')[0].cuda()
     else:
@@ -75,6 +78,8 @@ def train(domain, steps, tone=False):
     trainset = load(root/'train.pt')
     images = trainset['images'].cuda()
     pairs = trainset['clip'].float().cuda()
+    if field:
+        changes = margins(pairs, trainset['text'].float().cuda())
     del trainset
     val = load(root/'val.pt')['images']
     local = load(root/'local.pt')
@@ -97,9 +102,14 @@ def train(domain, steps, tone=False):
               dict(params=base.detail.parameters())]
     rates = [.000045, .00015, .00015]
     if tone:
+        inherited = ('scene.', 'fuse.', 'context.', 'decode.', 'refine.')
         groups.append(dict(params=[v for name, v in model.named_parameters()
-                                   if v.requires_grad and not name.startswith('base.')]))
+                                   if v.requires_grad and name.startswith(inherited)]))
         rates = [.000025, .00006, .00006, .0007]
+        if field:
+            groups.append(dict(params=[v for name, v in model.named_parameters()
+                                       if v.requires_grad and not name.startswith(('base.', *inherited))]))
+            rates = [.000016, .00004, .00004, .00010, .0006]
     opt = torch.optim.AdamW(groups, weight_decay=.0001)
     cfg = dict(domain=domain, mode=mode, steps=steps, seed=SEED, batch=8,
                rates=rates, parent_step=parent_step, clip_every=4)
@@ -132,7 +142,10 @@ def train(domain, steps, tone=False):
         for group, lr in zip(opt.param_groups, rates):
             group['lr'] = lr*scale
         opt.zero_grad(set_to_none=True)
-        z = model(x, descriptor[ids]) if tone else model(x)
+        if field:
+            z, diffusion, margin = model(x, descriptor[ids], y, changes[ids])
+        else:
+            z = model(x, descriptor[ids]) if tone else model(x)
         mse = (z-y).square().mean((1, 2, 3))
         rec = loss_pair(z, y) + 1.5*mse.mean() + .013*(mse+.0001).log().mean()
         structure = structure_loss(z, y)
@@ -141,6 +154,8 @@ def train(domain, steps, tone=False):
         loss = rec+.26*structure+.25*kd
         if tone:
             loss = loss+.12*structure+frequency_loss(z, y)
+        if field:
+            loss = loss+.025*diffusion+.01*margin+.15*structure
         if semantic:
             alignment = semantic_loss(encoder, z.clamp(0, 1), pairs[ids])
             loss = loss+.08*alignment
@@ -153,6 +168,8 @@ def train(domain, steps, tone=False):
             row = dict(step=i, steps=steps, device='cuda', seconds=time.time()-start,
                        loss=float(loss), structure=float(structure), transfer=float(kd),
                        active=float(active))
+            if field:
+                row.update(velocity=float(diffusion), margin=float(margin))
             if semantic:
                 row['clip'] = float(alignment)
             write(row, out/'progress.json')
@@ -180,5 +197,6 @@ if __name__ == '__main__':
     parser.add_argument('domain')
     parser.add_argument('--steps', type=int, default=3200)
     parser.add_argument('--tone', action='store_true')
+    parser.add_argument('--field', action='store_true')
     args = parser.parse_args()
-    train(args.domain, args.steps, args.tone)
+    train(args.domain, args.steps, args.tone, args.field)

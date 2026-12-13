@@ -7,8 +7,8 @@ from finish import finish, gpu_slot, run
 from queue_jobs import DOMAINS, ROOT, marker
 
 
-def main():
-    mode = 'tone_joint'
+def main(mode):
+    flag, steps = ('--field', '8000') if mode == 'field_clip' else ('--tone', '6400')
     order = ['LSUI', 'UIEB', 'UFO', 'EUVP-d', 'EUVP-s']
     assert set(order) == set(DOMAINS)
     for d in order:
@@ -16,7 +16,7 @@ def main():
         while not (ROOT/'STOP').exists() and not marker(d, mode).exists():
             offset = path.stat().st_size if path.exists() else 0
             try:
-                if gpu_slot(['joint.py', d, '--tone', '--steps', '6400'], str(path.relative_to(ROOT))):
+                if gpu_slot(['joint.py', d, flag, '--steps', steps], str(path.relative_to(ROOT))):
                     if not marker(d, mode).exists():
                         raise RuntimeError('Training ended without an independent test')
                     print(time.ctime(), d, 'finished', flush=True)
@@ -33,19 +33,20 @@ def main():
             return
     # Earlier candidates are independently scored. The detector is only
     # launched when the remaining four results can still meet the goal.
-    finish(mode, ('joint', 'palette_rank', 'texture_rank'))
+    earlier = ('joint', 'palette_rank', 'texture_rank')
+    finish(mode, earlier+('tone_joint',) if mode == 'field_clip' else earlier)
 
 
-def quality():
-    mode = 'tone_joint'
+def quality(mode):
+    log = 'field_quality.log' if mode == 'field_clip' else 'tone_quality.log'
     while not (ROOT/'STOP').exists():
         if marker('UIEB', mode).exists() and not (ROOT/'UIEB'/mode/'resources.json').exists():
-            run(['efficiency.py', mode], 'tone_quality.log')
+            run(['efficiency.py', mode], log)
         pending = any(marker(d, mode).exists() and not (ROOT/d/mode/(tag+'.json')).exists()
                       for d, tag in [('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
                                      ('EUVP-d', 'extra'), ('EUVP-s', 'extra')])
         if pending:
-            run(['quality.py', mode], 'tone_quality.log')
+            run(['quality.py', mode], log)
         elif all(marker(d, mode).exists() for d in DOMAINS):
             return
         time.sleep(45)
@@ -54,6 +55,8 @@ def quality():
 if __name__ == '__main__':
     import sys
     cpu = '--quality' in sys.argv
-    with open(ROOT/('tone_quality.lock' if cpu else 'tone_queue.lock'), 'a') as lock:
+    field = '--field' in sys.argv
+    name = ('field' if field else 'tone')+('_quality.lock' if cpu else '_queue.lock')
+    with open(ROOT/name, 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        (quality if cpu else main)()
+        (quality if cpu else main)('field_clip' if field else 'tone_joint')
