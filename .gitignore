@@ -71,3 +71,4 @@
 !train_error.py
 !contrast_profile.py
 !train_profile.py
+!profile_gate.py

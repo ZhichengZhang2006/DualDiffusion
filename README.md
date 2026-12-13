@@ -367,6 +367,12 @@ python -u scene_queue.py --refine --cpu
 
 运行 `python -u train_profile.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --profile --cpu`。每域等待其局部修正版完成后独立估计参考统计量和测试。五域测试及前序时延完成、GPU 空闲时运行 `python -u scene_queue.py --profile`。
 
+### 根据输入的颜色与纹理分布限制修正
+
+`profile_gate` 接续同域 `contrast_profile`。在训练输入上统计四个尺度的纹理强度、空间离散程度和通道相关性，利用带正则的协方差白化 36 维特征。将白化后的单位维度平方距离与既有的颜色统计距离等权平均，再取平方根。以验证输入的第 86 和 98.5 百分位作为平滑过渡区间。低于下界保留局部修正版的恢复结果，高于上界采用完整修正，限制逐图 RGB 改动均方根不超过 6/255。各域遵循同一规则。训练和校准都不读取测试样本。
+
+CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --gate --cpu`。五域测试及前序时延完成、GPU 空闲后运行 `python -u scene_queue.py --gate`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

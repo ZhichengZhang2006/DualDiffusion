@@ -9,21 +9,27 @@ from fit import load, setup, write, measure, SEED
 from pairs import ROOT, save
 
 
-def run(root):
+def run(root, gate=False):
     setup()
     torch.set_num_threads(2)
-    out = root/'contrast_profile'
+    out = root/('profile_gate' if gate else 'contrast_profile')
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
-    net = ContrastProfile().eval().to(memory_format=torch.channels_last)
-    parent = load(root/'paired_refine/best.pt')
-    net.load_state_dict(dict(parent['net'], reference=net.reference))
+    if gate:
+        from profile_gate import ProfileGate
+        net = ProfileGate()
+    else:
+        net = ContrastProfile()
+    net.eval().to(memory_format=torch.channels_last)
+    source = 'contrast_profile' if gate else 'paired_refine'
+    parent = load(root/source/'best.pt')
+    net.load_state_dict(dict(net.state_dict(), **parent['net']))
     if (out/'best.pt').exists():
         net.load_state_dict(load(out/'best.pt')['net'])
     else:
-        summary = net.learn(load(root/'train.pt'))
-        write(dict(parent='paired_refine', parent_step=parent['step'],
+        summary = net.calibrate_profile(root) if gate else net.learn(load(root/'train.pt'))
+        write(dict(parent=source, parent_step=parent['step'],
                    seed=SEED, **summary), out/'config.json')
         print(root.name, 'reference', summary, flush=True)
         write(dict(steps=summary['n'], step=summary['n'], device='cpu'), out/'progress.json')
@@ -34,13 +40,15 @@ def run(root):
 
 
 if __name__ == '__main__':
-    with open(ROOT/'train_profile.lock', 'a') as lock:
+    gate = '--gate' in sys.argv
+    with open(ROOT/('train_gate.lock' if gate else 'train_profile.lock'), 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        pending = list(sys.argv[1:])
+        pending = [d for d in sys.argv[1:] if d != '--gate']
+        source = 'contrast_profile' if gate else 'paired_refine'
         while pending and not (ROOT/'STOP').exists():
             for domain in pending.copy():
-                if (ROOT/domain/'paired_refine/test.json').exists():
-                    run(ROOT/domain)
+                if (ROOT/domain/source/'test.json').exists():
+                    run(ROOT/domain, gate)
                     pending.remove(domain)
                     break
             else:

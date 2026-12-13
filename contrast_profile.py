@@ -82,4 +82,7 @@ class ContrastProfile(PairedRefine):
         atypical = ((d-self.bounds[0])/(self.bounds[1]-self.bounds[0]).clamp_min(.01)).clamp(0, 1)
         # For inputs near the training centre, favour the paired prediction.
         budget = (.50+3.5*atypical.square())[:, None, None, None]/255
-        return base+edit*(budget/rms(edit)).clamp_max(1)
+        return self.adjust(x, base, edit*(budget/rms(edit)).clamp_max(1))
+
+    def adjust(self, x, base, proposal):
+        return base+proposal

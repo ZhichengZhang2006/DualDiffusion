@@ -56,6 +56,8 @@ def render():
             steps = f"{p['steps']} 张参考图"
         if m == 'risk_detail':
             steps = '岭回归'
+        if m == 'profile_gate':
+            steps = f"{p['steps']} 张验证输入"
         if m == 'phase':
             steps += ' 张'
             if v:
