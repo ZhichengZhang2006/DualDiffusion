@@ -63,6 +63,9 @@ class RadiancePath(LeanPath):
 
     def components(self, x):
         base = TrajectoryPatch.forward(self, x).clamp(0, 1)
+        return base, self.radiance(x, base)
+
+    def radiance(self, x, base):
         score = self.level(self.features(tiles(x))).flatten()
         lo, hi = self.interval.unbind()
         u = ((score-lo)/(hi-lo).clamp_min(.01)).clamp(0, 1)
@@ -76,4 +79,4 @@ class RadiancePath(LeanPath):
         detail = center(1.35*(light-low))
         colour = center(1.20*(anchor-light)+.068*center(base-y))
         scale = amount*((9./255)/rms(tone+detail+colour)).clamp_max(1)
-        return base, (scale*tone, scale*detail, scale*colour)
+        return scale*tone, scale*detail, scale*colour

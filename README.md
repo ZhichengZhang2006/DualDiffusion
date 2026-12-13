@@ -456,6 +456,19 @@ python -u scene_queue.py --graph --cpu
 
 五域测试和前序时延测量完成后，在空闲 GPU 上运行 `python -u scene_queue.py --graph`。
 
+### 两步扩散预测的跨通道修正
+
+`consensus_path` 使用同域 `graph_path`。每个区域先比较两次去噪给出的 RGB 估计与解码图。把六个差值分解为整图均值和零均值局部偏差，分别从训练对拟合一个 6×3 矩阵。训练代理来自同域 `pyramid_detail` 缓存。推理使用实际解码图，由两组矩阵给出整图偏色和局部修正。
+
+验证阶段以完整解码图为起点，按图累积参考误差、两项颜色修正和三项对比度修正的内积。先按配对收益选择颜色修正幅度，再把对比度调整的平均 PSNR 代价限定在 0.022 dB 以内。该约束只作用于验证集裁剪前的预测，测试仍使用完整推理。验证记录中 parent、votes 和 selected 均相对同一张未经上述修正的解码图计算。
+
+```bash
+python -u train_consensus.py UIEB LSUI EUVP-d UFO EUVP-s
+python -u scene_queue.py --consensus --cpu
+```
+
+两个进程分别按域等待 `graph_path` 和 `consensus_path` 的测试记录。五域结果与前序时延齐备后可在空闲 GPU 上运行 `python -u scene_queue.py --consensus`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

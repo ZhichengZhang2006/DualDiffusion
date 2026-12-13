@@ -18,6 +18,7 @@ MODELS = {
     'cast_path': ('cast', 'cast_path', 'CastPath'),
     'radiance_path': ('radiance', 'radiance_path', 'RadiancePath'),
     'graph_path': ('graph', 'graph_path', 'GraphPath'),
+    'consensus_path': ('consensus', 'consensus_path', 'ConsensusPath'),
 }
 
 

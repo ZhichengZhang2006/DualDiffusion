@@ -90,3 +90,5 @@
 !train_radiance.py
 !graph_path.py
 !train_graph.py
+!consensus_path.py
+!train_consensus.py
