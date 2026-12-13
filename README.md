@@ -257,6 +257,14 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 按域等待 `region_diff/test.json`。GPU 空闲时运行 `python -u tone_queue.py --edge`，依次训练 UIEB 4,000 步、LSUI 16,000 步、UFO、EUVP-d 和 EUVP-s 各 8,000 步。另在共享 CPU 节点运行 `python -u tone_queue.py --edge --quality` 接续补充评价。用同一条命令从断点恢复，已测域自动跳过。额外训练预算和结构损失的效果仍需分别检验。
 
+### 按原图亮度分组的配对颜色扩散
+
+`luma_diff` 与 `region_diff` 共用同域 `scale_adapt` 主干，独立学习相同规模的速度网络。先按原图亮度把像素等分成 64 组，再用相同位置索引统计配对参考图各组的 RGB 均值。每一组均跟踪同一批像素，即使增强后它们的亮度顺序发生变化。预测时只从原图构造分组。相邻五组提供局部上下文，训练用配对 CLIP 差向量的八个主方向监督语义条件。
+
+根据每组预测和主干输出的差，分开估计整图偏移与随亮度变化的偏移。在原图亮度轴上插值，限制相邻灰阶间的变化并去除曲线的均值，两个强度由验证集选择。与空间分组相比，分组、邻域和将修正映射回像素的方式同时变化。报告的 THOP 计算量未计入全部排序和插值开销。
+
+在共享 CPU 节点分别运行 `python -u train_scene.py --luma UIEB LSUI UFO EUVP-d EUVP-s` 与 `python -u scene_queue.py --luma --cpu`。前者每域训练 5,600 步，断点放在 `luma_fit`。后者补齐独立测试与额外指标。待各域测试、前置时延测量齐备且 GPU 空闲后运行 `python -u scene_queue.py --luma`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

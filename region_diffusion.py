@@ -22,6 +22,10 @@ class RegionHead(nn.Module):
         self.semantic = nn.Linear(40, 8)
         self.velocity = nn.Sequential(nn.Linear(46, 24), nn.SiLU(), nn.Linear(24, 3))
 
+    def neighbours(self, rgb):
+        grid = rgb.transpose(1, 2).reshape(-1, 3, 8, 8)
+        return F.avg_pool2d(grid, 3, 1, 1, count_include_pad=False).flatten(2).transpose(1, 2)
+
     def condition(self, desc, patches):
         f = ((desc-self.center)/self.scale).clamp(-4, 4).reshape(-1, 3, 46)
         hist = self.hist(f).flatten(1)
@@ -29,8 +33,7 @@ class RegionHead(nn.Module):
         code = self.semantic(torch.cat([tokens.mean(1), hist], 1))
         context = torch.cat([self.colour(hist), code], 1)
         rgb = patches[:, :, :3]
-        grid = rgb.transpose(1, 2).reshape(-1, 3, 8, 8)
-        near = F.avg_pool2d(grid, 3, 1, 1, count_include_pad=False).flatten(2).transpose(1, 2)
+        near = self.neighbours(rgb)
         cond = torch.cat([tokens, rgb, rgb-near, context[:, None].expand(-1, 64, -1)], 2)
         return cond, code
 

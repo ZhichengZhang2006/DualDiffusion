@@ -1,7 +1,6 @@
 """Train a global and regional colour predictor with relational CLIP supervision."""
 import fcntl
 import math
-import sys
 
 import torch
 from torch.nn import functional as F
@@ -10,13 +9,18 @@ from fit import SEED, load, setup, write, measure
 from pairs import ROOT, save
 from scene_clip import SceneClip, SceneHead, regions, similarity, tiles
 from train_transport import select
+from luma_diffusion import LumaDiffusion, LumaHead, aligned_pairs
+from region_diffusion import RegionDiffusion, RegionHead
 
 STEPS = 5600
+VARIANTS = {'scene': ('scene_clip', SceneHead, SceneClip),
+            'region': ('region_diff', RegionHead, RegionDiffusion),
+            'luma': ('luma_diff', LumaHead, LumaDiffusion)}
 
 
 @torch.no_grad()
-def cache(root, split):
-    path = root/'scene_fit'/(split+'.pt')
+def cache(root, split, kind):
+    path = root/('luma_fit' if kind == 'luma' else 'scene_fit')/(split+'.pt')
     if path.exists():
         return load(path)
     data = load(root/(split+'.pt'))
@@ -24,8 +28,9 @@ def cache(root, split):
     features, targets = [], []
     for batch in data['images'].split(8):
         x, y = batch.float().div_(255).unbind(1)
-        features.append(regions(x))
-        targets.append(tiles(y))
+        a, b = aligned_pairs(x, y) if kind == 'luma' else (regions(x), tiles(y))
+        features.append(a)
+        targets.append(b)
     records = dict(desc=descriptors, patches=torch.cat(features), target=torch.cat(targets))
     if split == 'train':
         records['clip'] = data['clip'].float()
@@ -41,26 +46,24 @@ def objective(dc, local, target):
     return (energy+.8*(energy+.06).log()).mean()
 
 
-def train(root, region=False):
+def train(root, kind):
     setup()
     torch.set_num_threads(2)
-    out = root/('region_fit' if region else 'scene_fit')
+    out = root/(kind+'_fit')
     out.mkdir(exist_ok=True)
     if (out/'complete.json').exists():
         return
-    data = cache(root, 'train')
-    val = cache(root, 'val')
-    if region:
-        from region_diffusion import RegionHead
-        model = RegionHead()
+    data = cache(root, 'train', kind)
+    val = cache(root, 'val', kind)
+    model = VARIANTS[kind][1]()
+    diffusion = kind != 'scene'
+    if diffusion:
         raw, ref = data['clip'].unbind(1)
         delta = ref-raw
         delta = delta-delta.mean(0)
         _, basis = torch.linalg.eigh(delta.T @ delta)
         coords = delta @ basis[:, -8:]
         coords = coords/coords.std(0).clamp_min(1.e-5)
-    else:
-        model = SceneHead()
     model.center.copy_(data['desc'].mean(0))
     model.scale.copy_(data['desc'].std(0).clamp_min(.005))
     opt = torch.optim.AdamW(model.parameters(), lr=.002, weight_decay=.01)
@@ -73,10 +76,10 @@ def train(root, region=False):
         torch.set_rng_state(state['rng'])
     print(root.name, 'fit from', first, flush=True)
     for i in range(first+1, STEPS+1):
-        idx = torch.randint(len(data['desc']), (32 if region else 64,))
+        idx = torch.randint(len(data['desc']), (32 if diffusion else 64,))
         inputs = data['desc'][idx], data['patches'][idx]
         target = data['target'][idx]
-        if region:
+        if diffusion:
             dc, local, code, velocity = model.train()(*inputs, target)
             aux = F.smooth_l1_loss(code, coords[idx])
             loss = objective(dc, local, target)+.25*velocity+.30*aux
@@ -101,7 +104,7 @@ def train(root, region=False):
             save(dict(net=model.state_dict(), opt=opt.state_dict(), rng=torch.get_rng_state(),
                       step=i, score=best), out/'last.pt')
             record = dict(step=i, steps=STEPS, device='cpu', score=score, best=best)
-            if region:
+            if diffusion:
                 record.update(semantic=float(aux.detach()), velocity=float(velocity.detach()))
             else:
                 record['relation'] = float(aux.detach())
@@ -115,20 +118,17 @@ def train(root, region=False):
     print(root.name, 'selected', chosen['step'], best, flush=True)
 
 
-def evaluate(root, region=False):
+def evaluate(root, kind):
     setup()
     torch.set_num_threads(2)
-    out = root/('region_diff' if region else 'scene_clip')
+    mode, _, network = VARIANTS[kind]
+    out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
-    if region:
-        from region_diffusion import RegionDiffusion
-        net = RegionDiffusion().eval()
-    else:
-        net = SceneClip().eval()
+    net = network().eval()
     parent = load(root/'scale_adapt/best.pt')
-    head = load(root/('region_fit' if region else 'scene_fit')/'best.pt')
+    head = load(root/(kind+'_fit')/'best.pt')
     state = dict(parent['net'], mix=net.mix)
     state.update({'scene_head.'+k: v for k, v in head['net'].items()})
     net.load_state_dict(state)
@@ -138,7 +138,8 @@ def evaluate(root, region=False):
     write(dict(device='cpu', step=STEPS, steps=STEPS), out/'progress.json')
     summary = select(net, load(root/'val.pt')['images'])
     chosen = summary['selected_before_clip']
-    chosen['spatial'] = chosen.pop('curve')
+    if kind != 'luma':
+        chosen['spatial'] = chosen.pop('curve')
     print(root.name, 'validation', summary, flush=True)
     write(summary, out/'validation.json')
     save(dict(net=net.state_dict(), step=head['step']), out/'best.pt')
@@ -148,14 +149,21 @@ def evaluate(root, region=False):
 
 
 if __name__ == '__main__':
-    region = '--region' in sys.argv
-    for domain in (s for s in sys.argv[1:] if s != '--region'):
+    import argparse
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    for option in ('region', 'luma'):
+        group.add_argument('--'+option, dest='kind', action='store_const', const=option)
+    parser.set_defaults(kind='scene')
+    parser.add_argument('domains', nargs='+')
+    args = parser.parse_args()
+    for domain in args.domains:
         if (ROOT/'STOP').exists():
             break
         folder = ROOT/domain
         (folder/'scene_fit').mkdir(exist_ok=True)
-        with open(folder/('region_fit.lock' if region else 'scene_fit.lock'), 'a') as lock:
+        with open(folder/(args.kind+'_fit.lock'), 'a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            train(folder, region)
+            train(folder, args.kind)
             if (folder/'scale_adapt/test.json').exists() and not (ROOT/'STOP').exists():
-                evaluate(folder, region)
+                evaluate(folder, args.kind)

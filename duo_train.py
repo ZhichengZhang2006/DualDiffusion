@@ -80,7 +80,7 @@ if __name__ == '__main__':
                                          'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
                                          'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                          'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                                         'region_diff', 'region_guard', 'edge_clip'])
+                                         'region_diff', 'region_guard', 'edge_clip', 'luma_diff'])
     args = parser.parse_args()
     with open('runs/DUO/detection.lock', 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)

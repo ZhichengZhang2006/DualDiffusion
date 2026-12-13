@@ -50,3 +50,4 @@
 !scene_queue.py
 !region_diffusion.py
 !edge_clip.py
+!luma_diffusion.py

@@ -9,7 +9,8 @@ from queue_jobs import ROOT, DOMAINS, marker
 VIEWS = '--views' in sys.argv
 REGION = '--region' in sys.argv
 GUARD = '--guard' in sys.argv
-if sum((VIEWS, REGION, GUARD)) > 1:
+LUMA = '--luma' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -22,6 +23,9 @@ if REGION or GUARD:
 if GUARD:
     MODE = PREFIX = 'region_guard'
     PARENTS += ('region_diff',)
+if LUMA:
+    MODE, PREFIX = 'luma_diff', 'luma'
+    PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard')
 TAGS = (('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
         ('EUVP-s', 'extra'), ('EUVP-d', 'extra'))
 
@@ -60,8 +64,8 @@ def cpu():
             if not (ROOT/d/(PREFIX+'_fit')/'complete.json').exists():
                 continue
             args = ['train_scene.py', d]
-            if REGION:
-                args.append('--region')
+            if REGION or LUMA:
+                args.append('--'+PREFIX)
             run(args, d+'/'+MODE+'.log')
         if marker('UIEB', MODE).exists() and not (ROOT/'UIEB'/MODE/'resources.json').exists():
             run(['efficiency.py', MODE], PREFIX+'_quality.log')

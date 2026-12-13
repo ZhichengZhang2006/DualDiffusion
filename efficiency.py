@@ -70,6 +70,9 @@ def measure(mode, device):
     if mode == 'edge_clip':
         from edge_clip import EdgeClip
         cls = EdgeClip
+    if mode == 'luma_diff':
+        from luma_diffusion import LumaDiffusion
+        cls = LumaDiffusion
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
