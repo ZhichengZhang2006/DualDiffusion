@@ -81,7 +81,8 @@ if __name__ == '__main__':
                                          'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                          'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                                          'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
-                                         'coupled_diff', 'spectral_detail', 'offset_detail', 'offset_fit'])
+                                         'coupled_diff', 'spectral_detail', 'offset_detail', 'offset_fit',
+                                         'pyramid_detail'])
     args = parser.parse_args()
     with open('runs/DUO/detection.lock', 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)

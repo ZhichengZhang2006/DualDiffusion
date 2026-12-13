@@ -24,7 +24,7 @@ def render():
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                 'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget', 'coupled_diff',
-                'spectral_detail', 'offset_detail', 'offset_fit')
+                'spectral_detail', 'offset_detail', 'offset_fit', 'pyramid_detail')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -34,6 +34,8 @@ def render():
         p = read(root/'progress.json')
         if m == 'spectral_detail' and not p:
             p = read(ROOT/d/'detail_fit/progress.json')
+        if m == 'pyramid_detail' and not p:
+            p = read(ROOT/d/'pyramid_fit/progress.json')
         if m in ('region_diff', 'luma_diff', 'coupled_diff') and not p:
             p = read(ROOT/d/(m.split('_')[0]+'_fit')/'progress.json')
         if not p:

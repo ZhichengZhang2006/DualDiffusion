@@ -303,6 +303,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在 CPU 节点运行 `python -u scene_queue.py --refit --cpu`，每域等待 `spectral_detail` 后自动执行 `train_detail.py --offset` 并补齐测试和资源统计。在对应的前序时延及本组五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --refit`。
 
+### 中尺度颜色修正
+
+`pyramid_detail` 保留 `offset_fit` 的主干、细节矩阵和强度。把输入按 4、8、16、32 像素逐级取均值，将四层都映射到原图长宽四分之一的网格上，再将相邻层相减，得到三组空间频带。用每个区域的输入与参考图二阶矩训练独立的跨通道变换，场景条件来自已冻结的 CLIP 监督区域扩散模块。推理时在空间上插值矩阵系数，对各频带估计值和已有输出取差，上采样后去掉整图均值。验证集单独选择这三个差值的权重，可以完全保留原图像输出。训练按块估计，插值和裁剪后的效果以各域独立测试为准。
+
+在 CPU 节点运行 `python -u train_pyramid.py UIEB LSUI UFO EUVP-d EUVP-s`，每域 4,200 步。配套的 `python -u scene_queue.py --pyramid --cpu` 等待相应域的训练和 `offset_fit` 结束，再补齐测试、无参考质量与资源记录。前序时延和五域测试完成且 GPU 空闲后运行 `python -u scene_queue.py --pyramid`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

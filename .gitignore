@@ -55,3 +55,5 @@
 !coupled_diffusion.py
 !spectral_detail.py
 !train_detail.py
+!pyramid_detail.py
+!train_pyramid.py

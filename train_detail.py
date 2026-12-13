@@ -46,14 +46,14 @@ def validation(model, data):
     return score/len(data[0])
 
 
-def train(root, net):
-    out = root/'detail_fit'
+def train(root, net, *, name='detail_fit', prepare=cache, head='texture'):
+    out = root/name
     out.mkdir(exist_ok=True)
     if (out/'complete.json').exists():
         return
     print(root.name, 'preparing textures', flush=True)
-    data, val = (cache(root, name, net) for name in ('train', 'val'))
-    model = net.texture
+    data, val = (prepare(root, split_name, net) for split_name in ('train', 'val'))
+    model = getattr(net, head)
     opt = torch.optim.AdamW(model.parameters(), lr=.0015, weight_decay=.01)
     first, best = 0, math.inf
     if (out/'last.pt').exists():
@@ -88,7 +88,7 @@ def train(root, net):
 
 
 @torch.inference_mode()
-def select(net, images, original=None):
+def select(net, images, original=None, *, buffer='strength'):
     totals = []
     for batch in images.split(4):
         x, y = batch.float().div_(255).unbind(1)
@@ -108,7 +108,7 @@ def select(net, images, original=None):
     gain = 10*(detail[0]/detail).log10().mean(1)
     score = psnr-.004*65025*mse.mean(1)+.35*gain
     idx = int(score.argmax())
-    net.strength.copy_(choices[idx])
+    getattr(net, buffer).copy_(choices[idx])
     def row(j):
         return dict(strength=choices[j].tolist(), psnr=float(psnr[j]), mse=float(mse[j].mean()*65025),
                     detail_gain_db=float(gain[j]), score=float(score[j]))

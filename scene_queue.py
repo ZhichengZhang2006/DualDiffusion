@@ -15,7 +15,8 @@ COUPLED = '--coupled' in sys.argv
 DETAIL = '--detail' in sys.argv
 OFFSET = '--offset' in sys.argv
 REFIT = '--refit' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT)) > 1:
+PYRAMID = '--pyramid' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -34,15 +35,18 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
-if DETAIL or OFFSET or REFIT:
+if DETAIL or OFFSET or REFIT or PYRAMID:
     MODE, PREFIX = 'spectral_detail', 'detail'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
-if OFFSET or REFIT:
+if OFFSET or REFIT or PYRAMID:
     MODE, PREFIX = 'offset_detail', 'offset'
     PARENTS += ('spectral_detail',)
-if REFIT:
+if REFIT or PYRAMID:
     MODE, PREFIX = 'offset_fit', 'refit'
     PARENTS += ('offset_detail',)
+if PYRAMID:
+    MODE, PREFIX = 'pyramid_detail', 'pyramid'
+    PARENTS += ('offset_fit',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -85,6 +89,11 @@ def evaluate_variant(domain, source):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
+            if PYRAMID:
+                if (marker(d, 'offset_fit').exists() and not marker(d, MODE).exists()
+                        and (ROOT/d/'pyramid_fit/complete.json').exists()):
+                    run(['train_pyramid.py', d], d+'/'+MODE+'.log')
+                continue
             if REFIT:
                 if marker(d, 'spectral_detail').exists() and not marker(d, MODE).exists():
                     run(['train_detail.py', '--offset', d], d+'/'+MODE+'.log')
