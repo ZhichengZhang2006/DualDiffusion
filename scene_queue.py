@@ -16,7 +16,8 @@ DETAIL = '--detail' in sys.argv
 OFFSET = '--offset' in sys.argv
 REFIT = '--refit' in sys.argv
 PYRAMID = '--pyramid' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID)) > 1:
+ADAPTIVE = '--range' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL, OFFSET, REFIT, PYRAMID, ADAPTIVE)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -35,18 +36,21 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
-if DETAIL or OFFSET or REFIT or PYRAMID:
+if DETAIL or OFFSET or REFIT or PYRAMID or ADAPTIVE:
     MODE, PREFIX = 'spectral_detail', 'detail'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
-if OFFSET or REFIT or PYRAMID:
+if OFFSET or REFIT or PYRAMID or ADAPTIVE:
     MODE, PREFIX = 'offset_detail', 'offset'
     PARENTS += ('spectral_detail',)
-if REFIT or PYRAMID:
+if REFIT or PYRAMID or ADAPTIVE:
     MODE, PREFIX = 'offset_fit', 'refit'
     PARENTS += ('offset_detail',)
-if PYRAMID:
+if PYRAMID or ADAPTIVE:
     MODE, PREFIX = 'pyramid_detail', 'pyramid'
     PARENTS += ('offset_fit',)
+if ADAPTIVE:
+    MODE = PREFIX = 'adaptive_range'
+    PARENTS += ('pyramid_detail',)
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -62,20 +66,23 @@ def evaluate_variant(domain, source):
     from region_diffusion import RegionGuard
     from edge_budget import EdgeBudget, compare
     from spectral_detail import OffsetDetail
+    from adaptive_range import AdaptiveRange
     setup()
     torch.set_num_threads(2)
     folder = ROOT/domain/MODE
     folder.mkdir(exist_ok=True)
     parent = load(ROOT/domain/source/'best.pt')
     cls = {'region_guard': RegionGuard, 'scene_views': SceneViews,
-           'edge_budget': EdgeBudget, 'offset_detail': OffsetDetail}[MODE]
+           'edge_budget': EdgeBudget, 'offset_detail': OffsetDetail, 'adaptive_range': AdaptiveRange}[MODE]
     net = cls().eval().to(memory_format=torch.channels_last)
     net.load_state_dict(parent['net'])
     save(parent, folder/'best.pt')
     write(dict(step=parent['step'], steps=parent['step'], device='cpu', source=source),
           folder/'progress.json')
     images = load(ROOT/domain/'test.pt')['images']
-    if BUDGET:
+    if BUDGET or ADAPTIVE:
+        if ADAPTIVE:
+            from adaptive_range import compare
         scores, changes = compare(net, images)
         write(dict(source=source, step=parent['step'], **changes), folder/'changes.json')
         print(domain, MODE, changes, flush=True)
@@ -102,8 +109,9 @@ def cpu():
                 if (ROOT/d/'detail_fit/complete.json').exists() and not marker(d, MODE).exists():
                     run(['train_detail.py', d], d+'/'+MODE+'.log')
                 continue
-            if VIEWS or GUARD or BUDGET or OFFSET:
+            if VIEWS or GUARD or BUDGET or OFFSET or ADAPTIVE:
                 source = {'scene_views': 'scene_clip', 'region_guard': 'region_diff',
+                          'adaptive_range': 'pyramid_detail',
                           'edge_budget': 'edge_clip', 'offset_detail': 'spectral_detail'}[MODE]
                 if marker(d, source).exists() and not marker(d, MODE).exists():
                     evaluate_variant(d, source)

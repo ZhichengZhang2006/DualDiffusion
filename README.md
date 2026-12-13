@@ -309,6 +309,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在 CPU 节点运行 `python -u train_pyramid.py UIEB LSUI UFO EUVP-d EUVP-s`，每域 4,200 步。配套的 `python -u scene_queue.py --pyramid --cpu` 等待相应域的训练和 `offset_fit` 结束，再补齐测试、无参考质量与资源记录。前序时延和五域测试完成且 GPU 空闲后运行 `python -u scene_queue.py --pyramid`。
 
+### 按输入分布分配对比度
+
+`adaptive_range` 共享同域 `pyramid_detail` 权重，沿用训练集输入的白化统计量。将输入到训练分布中心的距离按中位数和第 95 百分位线性归一化，截到 [0,1] 后得到 t。以 0.08 + 0.92 t² 分配对比度修正强度，修正暗部、亮部和偏离整图色调的色彩差异，并按输入和输出细节的局部相关性放大边缘。将去均值后的改动限制在 RGB 均方根 4/255 以内。不同测试集使用同一规则。
+
+运行 `python -u scene_queue.py --range --cpu`。每域独立测试时，从同一次推理读取两个中间结果。用各步修正前的逐图 MSE 由低到高分成四组，在 `changes.json` 记录每组的样本数、改善数和平均变化。分组仅用于事后分析，不参与预测或模型选择。前序时延与本组测试齐备、GPU 空闲后运行 `python -u scene_queue.py --range`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

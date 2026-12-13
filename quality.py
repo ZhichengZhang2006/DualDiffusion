@@ -117,6 +117,9 @@ def evaluate(folder, group, path):
     if folder.name == 'pyramid_detail':
         from pyramid_detail import PyramidDetail
         cls = PyramidDetail
+    if folder.name == 'adaptive_range':
+        from adaptive_range import AdaptiveRange
+        cls = AdaptiveRange
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

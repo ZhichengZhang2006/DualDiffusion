@@ -88,6 +88,9 @@ def measure(mode, device):
     if mode == 'pyramid_detail':
         from pyramid_detail import PyramidDetail
         cls = PyramidDetail
+    if mode == 'adaptive_range':
+        from adaptive_range import AdaptiveRange
+        cls = AdaptiveRange
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
