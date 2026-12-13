@@ -373,6 +373,12 @@ python -u scene_queue.py --refine --cpu
 
 CPU 训练和评价分别运行 `python -u train_profile.py --gate UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --gate --cpu`。五域测试及前序时延完成、GPU 空闲后运行 `python -u scene_queue.py --gate`。
 
+### 分离局部修正的亮度、色彩与方向差异
+
+`orbit_refine` 复用 `paired_refine` 同域权重，主干和场景条件只计算一次。将输入和主干输出同步旋转 0、90、180、270 度，分别通过共享局部修正网络，再将四个预测旋回原方向。对均值修正分离亮度和色彩，并保留原始方向与四向均值的差异。三个分量的系数在验证窗口上共同选择，候选包括沿用原修正的等权系数。测试仍为整图前向，资源记录包括局部网络的四次调用。
+
+在 CPU 节点运行 `python -u train_orbit.py UIEB UFO EUVP-s LSUI EUVP-d` 和 `python -u scene_queue.py --orbit --cpu`。前者等各域 `paired_refine` 结束并读取同域的验证窗口。前序时延及五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --orbit`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

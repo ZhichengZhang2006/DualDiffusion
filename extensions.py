@@ -8,6 +8,7 @@ MODELS = {
     'error_diffusion': ('error', 'error_diffusion', 'ErrorDiffusion'),
     'contrast_profile': ('profile', 'contrast_profile', 'ContrastProfile'),
     'profile_gate': ('gate', 'profile_gate', 'ProfileGate'),
+    'orbit_refine': ('orbit', 'orbit_refine', 'OrbitRefine'),
 }
 
 

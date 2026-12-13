@@ -50,7 +50,7 @@ def render():
         steps = '沿用 joint' if m == 'views' else f"{p['step']}/{p['steps']}"
         if m.startswith(('preserve_', 'texture_')) or m in (
                 'grid_anchor', 'scale_adapt', 'scene_views', 'region_guard', 'edge_budget',
-                'offset_detail', 'offset_fit', 'adaptive_range'):
+                'offset_detail', 'offset_fit', 'adaptive_range', 'orbit_refine'):
             steps = '沿用 '+p['source']
         if m.startswith('anchor_') or m == 'contrast_profile':
             steps = f"{p['steps']} 张参考图"
