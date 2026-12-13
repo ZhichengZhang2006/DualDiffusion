@@ -117,6 +117,9 @@ def export(mode, domain, device):
     if mode == 'edge_budget':
         from edge_budget import EdgeBudget
         cls = EdgeBudget
+    if mode == 'coupled_diff':
+        from coupled_diffusion import CoupledDiffusion
+        cls = CoupledDiffusion
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -165,7 +168,8 @@ if __name__ == '__main__':
                                       'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                                      'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget'])
+                                      'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
+                                      'coupled_diff'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

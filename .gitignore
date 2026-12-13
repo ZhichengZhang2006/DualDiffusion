@@ -52,3 +52,4 @@
 !edge_clip.py
 !luma_diffusion.py
 !edge_budget.py
+!coupled_diffusion.py

@@ -11,7 +11,8 @@ REGION = '--region' in sys.argv
 GUARD = '--guard' in sys.argv
 LUMA = '--luma' in sys.argv
 BUDGET = '--budget' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET)) > 1:
+COUPLED = '--coupled' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -27,6 +28,9 @@ if GUARD:
 if LUMA:
     MODE, PREFIX = 'luma_diff', 'luma'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard')
+if COUPLED:
+    MODE, PREFIX = 'coupled_diff', 'coupled'
+    PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -78,7 +82,7 @@ def cpu():
             if not (ROOT/d/(PREFIX+'_fit')/'complete.json').exists():
                 continue
             args = ['train_scene.py', d]
-            if REGION or LUMA:
+            if REGION or LUMA or COUPLED:
                 args.append('--'+PREFIX)
             run(args, d+'/'+MODE+'.log')
         if marker('UIEB', MODE).exists() and not (ROOT/'UIEB'/MODE/'resources.json').exists():

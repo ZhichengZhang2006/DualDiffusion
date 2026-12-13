@@ -23,7 +23,7 @@ def render():
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                 'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget')
+                'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget', 'coupled_diff')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -31,7 +31,7 @@ def render():
         root = ROOT/d/m
         v = read(root/'test.json')
         p = read(root/'progress.json')
-        if m in ('region_diff', 'luma_diff') and not p:
+        if m in ('region_diff', 'luma_diff', 'coupled_diff') and not p:
             p = read(ROOT/d/(m.split('_')[0]+'_fit')/'progress.json')
         if not p:
             continue
@@ -121,6 +121,24 @@ def render():
                   '后三项是各自相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
                   '| 训练域 | 方案 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线或空间强度 | ΔPSNR | ΔSSIM | ΔMSE |',
                   '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']
+    coupled = []
+    for d in DOMAINS:
+        chosen = read(ROOT/d/'coupled_diff/validation.json').get('selected_before_clip')
+        if not chosen:
+            continue
+        current = read(marker(d, 'coupled_diff'))
+        prior = read(marker(d, 'scale_adapt'))
+        cfg = read(ROOT/d/'coupled_diff/config.json')
+        changes = ['—']*3
+        if (current and prior and cfg.get('parent_step') == prior['step']
+                and current['hw'] == prior['hw'] == [256, 256] and current['n'] == prior['n']):
+            changes = [f"{current[k]-prior[k]:+.6f}" for k in ('psnr', 'ssim', 'mse')]
+        weights = [f"{chosen[k]:.2f}" for k in ('shift', 'spatial', 'curve')]
+        coupled.append('| '+' | '.join([d, *weights, *changes])+' |')
+    if coupled:
+        lines += ['## 共享扩散的颜色修正', '', '前三列为验证集选定的权重，后三列为相对同域 scale_adapt 的独立测试变化。', '',
+                  '| 训练域 | 整图 | 空间 | 亮度 | ΔPSNR | ΔSSIM | ΔMSE |',
+                  '|---|---:|---:|---:|---:|---:|---:|', *coupled, '']
     comparisons = []
     for d in DOMAINS:
         row = read(ROOT/d/'edge_budget/changes.json')

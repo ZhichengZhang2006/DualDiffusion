@@ -11,15 +11,24 @@ from scene_clip import SceneClip, SceneHead, regions, similarity, tiles
 from train_transport import select
 from luma_diffusion import LumaDiffusion, LumaHead, aligned_pairs
 from region_diffusion import RegionDiffusion, RegionHead
+from coupled_diffusion import CoupledDiffusion, CoupledHead, select_coupled
 
 STEPS = 5600
 VARIANTS = {'scene': ('scene_clip', SceneHead, SceneClip),
+            'coupled': ('coupled_diff', CoupledHead, CoupledDiffusion),
             'region': ('region_diff', RegionHead, RegionDiffusion),
             'luma': ('luma_diff', LumaHead, LumaDiffusion)}
 
 
 @torch.no_grad()
 def cache(root, split, kind):
+    if kind == 'coupled':
+        data = cache(root, split, 'scene')
+        (root/'luma_fit').mkdir(exist_ok=True)
+        luma = cache(root, split, 'luma')
+        for key in ('patches', 'target'):
+            data[key] = torch.stack([data[key], luma[key]], 1)
+        return data
     path = root/('luma_fit' if kind == 'luma' else 'scene_fit')/(split+'.pt')
     if path.exists():
         return load(path)
@@ -39,6 +48,9 @@ def cache(root, split, kind):
 
 
 def objective(dc, local, target):
+    if target.ndim == 4:
+        dc = dc.expand(-1, 2, -1, -1).flatten(0, 1)
+        local, target = local.flatten(0, 1), target.flatten(0, 1)
     mean = target.mean(1, keepdim=True)
     global_error = (dc-mean).square().mean((1, 2))
     spatial_error = (local-target+mean).square().mean((1, 2))
@@ -136,9 +148,10 @@ def evaluate(root, kind):
     write(dict(domain=root.name, seed=SEED, parent='scale_adapt', parent_step=parent['step'],
                mode=out.name), out/'config.json')
     write(dict(device='cpu', step=STEPS, steps=STEPS), out/'progress.json')
-    summary = select(net, load(root/'val.pt')['images'])
+    selector = select_coupled if kind == 'coupled' else select
+    summary = selector(net, load(root/'val.pt')['images'])
     chosen = summary['selected_before_clip']
-    if kind != 'luma':
+    if kind not in ('luma', 'coupled'):
         chosen['spatial'] = chosen.pop('curve')
     print(root.name, 'validation', summary, flush=True)
     write(summary, out/'validation.json')
@@ -152,7 +165,7 @@ if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group()
-    for option in ('region', 'luma'):
+    for option in ('region', 'luma', 'coupled'):
         group.add_argument('--'+option, dest='kind', action='store_const', const=option)
     parser.set_defaults(kind='scene')
     parser.add_argument('domains', nargs='+')
