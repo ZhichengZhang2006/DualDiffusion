@@ -100,6 +100,8 @@ def measure(mode, device):
     if mode == 'factor_detail':
         from factor_detail import FactorDetail
         cls = FactorDetail
+    from extensions import resolve
+    cls = resolve(mode, cls)
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

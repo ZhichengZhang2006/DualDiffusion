@@ -333,6 +333,20 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 分别运行 `python -u compact_detail.py --factor LSUI UIEB UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --factor --cpu`。两组均训练 4,800 步，低秩版将峰值学习率降至 0.0002，并允许验证集保留初始化。比较包含初始化与优化设置的影响。各域独立测试与前序时延齐备、GPU 空闲后运行 `python -u scene_queue.py --factor`。
 
+### 对齐原图和恢复图的局部修正
+
+`paired_refine` 冻结同域 `pyramid_detail` 主干。训练时将原图和该主干输出对齐，提取两个尺度的带符号细节，利用受 CLIP 监督的场景编码调制卷积特征。在 15×15 邻域上预测中心 5×5 像素的 RGB 修正，训练目标包含绝对误差、平方误差、局部 SSIM 和改动幅度。每个训练图像取 96 个窗口，每个验证图像取 48 个。每 400 步从验证窗口选择修正强度，允许强度为零。整个训练预算为 3,200 步。
+
+以下三个入口可在 CPU 节点同时运行。第一个只生成训练和验证输出，分块保存为半精度浮点数，可从已保存的分块继续。第二个在每域数据准备好后训练并以 FP32 从原始测试整图重新推理。第三个在各域测试完成后补充质量和资源评价。窗口指标不参与整图排名。
+
+```bash
+python -u render_pairs.py UIEB UFO EUVP-s LSUI EUVP-d
+python -u train_refine.py UIEB UFO EUVP-s LSUI EUVP-d
+python -u scene_queue.py --refine --cpu
+```
+
+前序时延及五域测试完成、GPU 空闲后运行 `python -u scene_queue.py --refine`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

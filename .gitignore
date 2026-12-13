@@ -61,3 +61,7 @@
 !risk_detail.py
 !compact_detail.py
 !factor_detail.py
+!extensions.py
+!render_pairs.py
+!paired_refine.py
+!train_refine.py

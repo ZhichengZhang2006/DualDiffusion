@@ -129,6 +129,8 @@ def evaluate(folder, group, path):
     if folder.name == 'factor_detail':
         from factor_detail import FactorDetail
         cls = FactorDetail
+    from extensions import resolve
+    cls = resolve(folder.name, cls)
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

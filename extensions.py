@@ -1,0 +1,14 @@
+"""Additional models in timing order, loaded lazily by the queue and evaluators."""
+from importlib import import_module
+
+# name: (queue flag, module, class)
+MODELS = {
+    'paired_refine': ('refine', 'paired_refine', 'PairedRefine'),
+}
+
+
+def resolve(name, fallback):
+    if name not in MODELS:
+        return fallback
+    _, module, cls = MODELS[name]
+    return getattr(import_module(module), cls)

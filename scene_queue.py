@@ -4,6 +4,7 @@ import sys
 import time
 
 from finish import finish, run
+from extensions import MODELS
 from queue_jobs import ROOT, DOMAINS, marker
 
 VIEWS = '--views' in sys.argv
@@ -18,7 +19,10 @@ REFIT = '--refit' in sys.argv
 PYRAMID = '--pyramid' in sys.argv
 ADAPTIVE = '--range' in sys.argv
 RISK = '--risk' in sys.argv
-FACTOR = '--factor' in sys.argv
+requested = [name for name, (flag, _, _) in MODELS.items() if '--'+flag in sys.argv]
+if len(requested) > 1 or (requested and '--factor' in sys.argv):
+    raise SystemExit('Choose one variant per queue')
+FACTOR = '--factor' in sys.argv or bool(requested)
 if FACTOR and '--compact' in sys.argv:
     raise SystemExit('Choose one variant per queue')
 COMPACT = '--compact' in sys.argv or FACTOR
@@ -65,6 +69,10 @@ if COMPACT:
 if FACTOR:
     MODE, PREFIX = 'factor_detail', 'factor'
     PARENTS += ('compact_detail',)
+if requested:
+    MODE = requested[0]
+    PREFIX = MODELS[MODE][0]
+    PARENTS += ('factor_detail',)+tuple(MODELS)[:list(MODELS).index(MODE)]
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
