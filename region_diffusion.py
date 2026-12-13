@@ -5,7 +5,10 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from scene_clip import SceneClip
+from anchors import smooth
+from grid_clip import GridClip
+from palette import describe
+from scene_clip import SceneClip, regions, tiles
 
 
 class RegionHead(nn.Module):
@@ -64,3 +67,43 @@ class RegionDiffusion(SceneClip):
     def __init__(self):
         super().__init__()
         self.scene_head = RegionHead()
+
+
+class RegionGuard(RegionDiffusion):
+    """Project coarse colour edits onto image edges and protect extreme tones."""
+    def forward(self, x):
+        desc = describe(x)
+        base = GridClip.forward(self, x, desc).clamp(0, 1)
+        dc, spatial, _ = self.scene_head(desc, regions(x))
+        current = tiles(base)
+        avg = current.mean(1, keepdim=True)
+        offset = (dc-avg).clamp(-.12, .12).transpose(1, 2).unsqueeze(-1)
+        change = (spatial-current+avg).clamp(-.09, .09)
+
+        def grid(t):
+            return t.transpose(1, 2).reshape(len(x), 3, 8, 8)
+
+        def full(t):
+            return F.interpolate(t, size=x.shape[-2:], mode='bilinear', align_corners=False)
+
+        # Locally regress the requested edit against the restored colour.
+        u, v = grid(current), grid(change)
+        mu, mv, uv, uu = smooth(torch.cat([u, v, u*v, u*u], 1), 3).chunk(4, 1)
+        slope = ((uv-mu*mv)/((uu-mu.square()).clamp_min(0)+.0036)).clamp(-.35, .35)
+        guide = smooth(base, 5)
+        field = full(v)+full(slope)*(guide-full(u))
+        field = field-field.mean((2, 3), keepdim=True)
+        # Spread the mean correction over nonsaturated pixels. Renormalization
+        # preserves the requested mean before clipping unless support is tiny.
+        room = guide*(1-guide)
+        window = room/(room+.06)
+        support = window.mean((2, 3), keepdim=True).clamp_min(.4)
+        local = field*window
+        local = local-window*local.mean((2, 3), keepdim=True)/support
+        edit = self.mix[0]*offset*window/support+self.mix[1]*local
+        d = self.distance(desc)
+        t = ((d-self.bounds[0])/(self.bounds[1]-self.bounds[0]).clamp_min(.01)).clamp(0, 1)
+        novel = (t.square()*(3-2*t))[:, None, None, None]
+        # Fall back to the training reference contrast when extrapolating.
+        restored = (base+(1-.65*novel)*edit).clamp(0, 1)
+        return restored+novel.sqrt()*(self.adjusted(x, restored)-restored)

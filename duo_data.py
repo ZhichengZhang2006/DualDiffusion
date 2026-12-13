@@ -105,6 +105,9 @@ def export(mode, domain, device):
     if mode == 'region_diff':
         from region_diffusion import RegionDiffusion
         cls = RegionDiffusion
+    if mode == 'region_guard':
+        from region_diffusion import RegionGuard
+        cls = RegionGuard
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -153,7 +156,7 @@ if __name__ == '__main__':
                                       'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
-                                      'region_diff'])
+                                      'region_diff', 'region_guard'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

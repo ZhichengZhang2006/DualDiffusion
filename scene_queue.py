@@ -8,34 +8,39 @@ from queue_jobs import ROOT, DOMAINS, marker
 
 VIEWS = '--views' in sys.argv
 REGION = '--region' in sys.argv
-if VIEWS and REGION:
+GUARD = '--guard' in sys.argv
+if sum((VIEWS, REGION, GUARD)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
 PARENTS = ('scale_clip', 'scale_adapt', 'transport_clip')
 if VIEWS:
     PARENTS += ('scene_clip',)
-if REGION:
+if REGION or GUARD:
     MODE, PREFIX = 'region_diff', 'region'
     PARENTS += ('scene_clip', 'scene_views')
+if GUARD:
+    MODE = PREFIX = 'region_guard'
+    PARENTS += ('region_diff',)
 TAGS = (('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
         ('EUVP-s', 'extra'), ('EUVP-d', 'extra'))
 
 
-def evaluate_views(domain):
+def evaluate_variant(domain, source):
     import torch
     from fit import setup, load, write, measure
     from pairs import save
     from scene_clip import SceneViews
+    from region_diffusion import RegionGuard
     setup()
     torch.set_num_threads(2)
     folder = ROOT/domain/MODE
     folder.mkdir(exist_ok=True)
-    parent = load(ROOT/domain/'scene_clip/best.pt')
-    net = SceneViews().eval().to(memory_format=torch.channels_last)
+    parent = load(ROOT/domain/source/'best.pt')
+    net = (RegionGuard if GUARD else SceneViews)().eval().to(memory_format=torch.channels_last)
     net.load_state_dict(parent['net'])
     save(parent, folder/'best.pt')
-    write(dict(step=parent['step'], steps=parent['step'], device='cpu', source='scene_clip'),
+    write(dict(step=parent['step'], steps=parent['step'], device='cpu', source=source),
           folder/'progress.json')
     result = dict(step=parent['step'], **measure(net, load(ROOT/domain/'test.pt')['images']))
     write(result, folder/'test.json')
@@ -45,9 +50,10 @@ def evaluate_views(domain):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
-            if VIEWS:
-                if marker(d, 'scene_clip').exists() and not marker(d, MODE).exists():
-                    evaluate_views(d)
+            if VIEWS or GUARD:
+                source = 'region_diff' if GUARD else 'scene_clip'
+                if marker(d, source).exists() and not marker(d, MODE).exists():
+                    evaluate_variant(d, source)
                 continue
             if marker(d, MODE).exists() or not marker(d, 'scale_adapt').exists():
                 continue

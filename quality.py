@@ -93,6 +93,9 @@ def evaluate(folder, group, path):
     if folder.name == 'region_diff':
         from region_diffusion import RegionDiffusion
         cls = RegionDiffusion
+    if folder.name == 'region_guard':
+        from region_diffusion import RegionGuard
+        cls = RegionGuard
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

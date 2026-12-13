@@ -243,6 +243,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在共享 CPU 节点分别运行 `python -u train_scene.py --region UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --region --cpu`。前者按域训练 5,600 步并测试已有主干的域，后者接续未就绪域的测试及补充指标。两者共享每个域的文件锁，断点存放在 `region_fit`，独立测试结果存放在 `region_diff`。待五域测试和前面各组时延齐备、GPU 空闲后运行 `python -u scene_queue.py --region`。
 
+### 区域修正中的结构保护
+
+`region_guard` 保留同域 `region_diff` 的全部权重与混合系数，改变颜色修正的施加方式。先在 8×8 网格估计通道均值与空间偏移之间的局部斜率，再用平滑后的主干输出引导上采样。低亮度和接近饱和的区域减弱校正，剩余区域按有效面积分摊整图偏移。根据输入描述符到训练分布的距离，减少对远离训练分布图像的颜色改动，在校正后再应用训练参考图的对比度统计。
+
+运行 `python -u scene_queue.py --guard --cpu`，按域等候区域扩散权重并独立测试。待前面各组时延和本组五域测试齐备、GPU 空闲后运行 `python -u scene_queue.py --guard`。两组共用权重，分别统计各自的指标。结构引导、亮度保护和对比度调整在此处共同改变。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
