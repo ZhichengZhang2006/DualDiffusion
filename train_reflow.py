@@ -24,7 +24,7 @@ class TrainingModel(BridgePath):
         self.saved = h, condition, source, clean
         return clean
 
-    def diffusion_losses(self, out, ref, text_change):
+    def diffusion_losses(self, out, ref, text_change, paired=False):
         h, cond, source, clean = self.saved
         self.saved = None
         with torch.no_grad():
@@ -47,6 +47,10 @@ class TrainingModel(BridgePath):
             a, b = angle.cos(), angle.sin()
             noise = torch.randn_like(goal)
         velocity = self.predict(h, cond, a*goal+b*noise, a, b)
+        if paired:
+            # Non-semantic steps have no fresh CLIP targets for synthetic views.
+            cond = torch.cat([cond[:4], cond[-2:]])
+            text_change = torch.cat([text_change[:4], text_change[-2:]])
         return F.mse_loss(velocity, a*noise-b*goal), F.smooth_l1_loss(cond, text_change)
 
 
@@ -84,14 +88,15 @@ def prepare(root):
     return x, pairs, label, main, aux, confidence, delta, local['mask'].float().cuda()
 
 
-def train(root):
+def train(root, tide=False):
     setup()
-    out = root/'reflow_path'
+    out = root/('tide_path' if tide else 'reflow_path')
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
     steps = {'UIEB':1600, 'UFO':2000, 'LSUI':3600, 'EUVP-d':3200, 'EUVP-s':2400}[root.name]
-    parent = load(root/'bridge_path/best.pt')
+    source_mode = 'reflow_path' if tide else 'bridge_path'
+    parent = load(root/source_mode/'best.pt')
     model = TrainingModel().cuda()
     model.load_state_dict(parent['net'])
     model.train()
@@ -100,8 +105,11 @@ def train(root):
     encoder, _ = clip.load(CLIP, device='cuda', jit=False)
     encoder.float().eval().requires_grad_(False)
     images, pairs, label, main, aux, confidence, delta, mask = prepare(root)
+    if tide:
+        from tide import paired_views, consistency
+        text = torch.load(str(root/'train.pt'), map_location='cpu', mmap=True)['text'].float().cuda()
     val = load(root/'val.pt')['images'].cuda()
-    rates = [8.e-6, 2.5e-5, 5.e-5]
+    rates = [3.e-6, 1.e-5, 3.e-5] if tide else [8.e-6, 2.5e-5, 5.e-5]
     groups = [[], [], []]
     for name, p in model.named_parameters():
         if name.startswith('level.'):
@@ -112,7 +120,7 @@ def train(root):
             ('field.', 'margin.', 'modulate.', 'velocity.', 'bridge.', 'inject.', 'patch.', 'grid.')) else 1
         groups[group].append(p)
     opt = torch.optim.AdamW([dict(params=g, lr=r) for g, r in zip(groups, rates)], weight_decay=.0002)
-    cfg = dict(seed=SEED, domain=root.name, steps=steps, parent='bridge_path',
+    cfg = dict(seed=SEED, domain=root.name, steps=steps, parent=source_mode,
                parent_step=parent['step'], rates=rates, batch=8, clip_every=4)
     write(cfg, out/'config.json')
     print('training', cfg, flush=True)
@@ -134,7 +142,10 @@ def train(root):
     start = time.time()
     for i in range(first+1, steps+1):
         j = torch.randint(len(aux), (2,), device='cuda')
-        ids = torch.cat([main[torch.randint(len(main), (6,), device='cuda')], aux[j]])
+        selected = main[torch.randint(len(main), (4 if tide else 6,), device='cuda')]
+        if tide:
+            selected = torch.cat([selected, selected[:2]])
+        ids = torch.cat([selected, aux[j]])
         semantic = i%4 == 0
         aug = 0 if semantic else int(torch.randint(8, ()))
         def view(v):
@@ -150,18 +161,26 @@ def train(root):
             xy = F.pad(torch.cat([x[:6], y[:6]], 1), (4, 4, 4, 4), mode='reflect')
             xx, yy = xy[:, :, a:a+256, b:b+256].chunk(2, 1)
             x, y = torch.cat([xx, x[-2:]]), torch.cat([yy, y[-2:]])
+        target = label[ids]
+        if tide:
+            prompts = pairs[ids]
+            x = paired_views(x, y, prompts, target, encoder, text, semantic)
         for group, lr in zip(opt.param_groups, rates):
             group['lr'] = lr*min(i/80, 1.)*(.54+.46*math.cos(math.pi*i/steps))
         opt.zero_grad(set_to_none=True)
         z = model(x)
-        velocity, margin = model.diffusion_losses(z, y, label[ids])
+        if tide:
+            agreement = consistency(z, y, model.saved[3], model.saved[2])
+        velocity, margin = model.diffusion_losses(z, y, target, tide and not semantic)
         mse = (z-y).square().mean((1, 2, 3))
         structure = structure_loss(z, y)
         kd, _ = live_transfer(z[-2:], y[-2:], view(delta[j]), view(mask[j]), confidence[j])
         loss = (loss_pair(z, y)+3.5*mse.mean()+.017*(mse+.0002).log().mean()
                 +.63*structure+.022*contrast_loss(z, y)+.18*kd+.02*velocity+.012*margin)
+        if tide:
+            loss = loss+.32*agreement+.22*structure
         if semantic:
-            alignment = semantic_loss(encoder, z.clamp(0, 1), pairs[ids])
+            alignment = semantic_loss(encoder, z.clamp(0, 1), prompts if tide else pairs[ids])
             loss = loss+.075*alignment
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), .65, error_if_nonfinite=True)
@@ -174,6 +193,8 @@ def train(root):
                        velocity=float(velocity.detach()), margin=float(margin.detach()))
             if semantic:
                 row['clip'] = float(alignment.detach())
+            if tide:
+                row['agreement'] = float(agreement.detach())
             write(row, out/'progress.json')
             print(root.name, row, flush=True)
         if i%200 == 0 or i == steps or (ROOT/'STOP').exists():
@@ -196,9 +217,10 @@ def train(root):
 
 
 if __name__ == '__main__':
-    with open(ROOT/'train_reflow.lock', 'a') as guard:
+    tide = '--tide' in sys.argv
+    with open(ROOT/('train_tide.lock' if tide else 'train_reflow.lock'), 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for domain in sys.argv[1:]:
+        for domain in (d for d in sys.argv[1:] if d != '--tide'):
             if (ROOT/'STOP').exists():
                 break
-            train(ROOT/domain)
+            train(ROOT/domain, tide)

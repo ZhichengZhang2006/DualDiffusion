@@ -30,6 +30,7 @@ MODELS = {
     'veil_path': ('veil', 'veil_path', 'VeilPath'),
     'tail_path': ('tail', 'tail_path', 'TailPath'),
     'relief_path': ('relief', 'relief_path', 'ReliefPath'),
+    'tide_path': ('tide', 'bridge_path', 'BridgePath'),
 }
 
 
