@@ -12,7 +12,8 @@ GUARD = '--guard' in sys.argv
 LUMA = '--luma' in sys.argv
 BUDGET = '--budget' in sys.argv
 COUPLED = '--coupled' in sys.argv
-if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED)) > 1:
+DETAIL = '--detail' in sys.argv
+if sum((VIEWS, REGION, GUARD, LUMA, BUDGET, COUPLED, DETAIL)) > 1:
     raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
@@ -31,6 +32,9 @@ if LUMA:
 if COUPLED:
     MODE, PREFIX = 'coupled_diff', 'coupled'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff')
+if DETAIL:
+    MODE, PREFIX = 'spectral_detail', 'detail'
+    PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'coupled_diff')
 if BUDGET:
     MODE = PREFIX = 'edge_budget'
     PARENTS += ('scene_clip', 'scene_views', 'region_diff', 'region_guard', 'luma_diff', 'edge_clip')
@@ -71,6 +75,10 @@ def evaluate_variant(domain, source):
 def cpu():
     while not (ROOT/'STOP').exists():
         for d in DOMAINS:
+            if DETAIL:
+                if (ROOT/d/'detail_fit/complete.json').exists() and not marker(d, MODE).exists():
+                    run(['train_detail.py', d], d+'/'+MODE+'.log')
+                continue
             if VIEWS or GUARD or BUDGET:
                 source = {'scene_views': 'scene_clip', 'region_guard': 'region_diff',
                           'edge_budget': 'edge_clip'}[MODE]

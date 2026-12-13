@@ -120,6 +120,9 @@ def export(mode, domain, device):
     if mode == 'coupled_diff':
         from coupled_diffusion import CoupledDiffusion
         cls = CoupledDiffusion
+    if mode == 'spectral_detail':
+        from spectral_detail import SpectralDetail
+        cls = SpectralDetail
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -169,7 +172,7 @@ if __name__ == '__main__':
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
                                       'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
                                       'region_diff', 'region_guard', 'edge_clip', 'luma_diff', 'edge_budget',
-                                      'coupled_diff'])
+                                      'coupled_diff', 'spectral_detail'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

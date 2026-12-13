@@ -53,3 +53,5 @@
 !luma_diffusion.py
 !edge_budget.py
 !coupled_diffusion.py
+!spectral_detail.py
+!train_detail.py

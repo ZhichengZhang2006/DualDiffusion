@@ -108,6 +108,9 @@ def evaluate(folder, group, path):
     if folder.name == 'coupled_diff':
         from coupled_diffusion import CoupledDiffusion
         cls = CoupledDiffusion
+    if folder.name == 'spectral_detail':
+        from spectral_detail import SpectralDetail
+        cls = SpectralDetail
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

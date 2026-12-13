@@ -283,6 +283,14 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 共享 CPU 节点分别运行 `python -u train_scene.py --coupled UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --coupled --cpu`。每域训练 5,600 步，断点在 `coupled_fit`，独立评价在 `coupled_diff`。可复用由原始训练和验证图像计算的两套分组统计量。待本组五域测试、前置测时均完成且 GPU 空闲后运行 `python -u scene_queue.py --coupled`。
 
+### 保持局部颜色的跨通道细节恢复
+
+`spectral_detail` 冻结同域 `region_diff` 的全部权重，单独学习怎样用原图三个通道的细节预测参考图的细节。每层用 2×2 均值下采样再以最近邻还原，两者作差，得到覆盖 2、4、8 像素的三个零均值频带。每个 8×8 区域在每个尺度预测一个 3×3 矩阵，使一个颜色通道的结构可以帮助恢复另一个通道。矩阵由区域均值、相对亮度、各频带的能量和通道相关性，以及区域扩散网络预测的场景与 CLIP 条件共同决定。
+
+训练时保存原图与对应参考图的六通道频带二阶矩，直接由矩阵乘积计算重建误差、相对误差与能量差。每张训练图随机抽取 128 个不重复的区域，验证保留所有区域。验证集选择每个尺度的混合强度，允许保留原有频带。修正前后每个 8×8 区域在最终裁剪前有相同的通道均值，推理只需输入照片。THOP 计数未覆盖所有矩阵运算及重采样，时延另计。
+
+先完成各域的 `region_diff`。在共享 CPU 节点运行 `python -u train_detail.py UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --detail --cpu`。每域 4,200 步，每 300 步更新断点，训练数据和断点位于 `detail_fit`。在本组五域和前序时延测完且 GPU 空闲后运行 `python -u scene_queue.py --detail`。结果目录为 `spectral_detail`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
