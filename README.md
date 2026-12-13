@@ -291,6 +291,12 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 先完成各域的 `region_diff`。在共享 CPU 节点运行 `python -u train_detail.py UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --detail --cpu`。每域 4,200 步，每 300 步更新断点，训练数据和断点位于 `detail_fit`。在本组五域和前序时延测完且 GPU 空闲后运行 `python -u scene_queue.py --detail`。结果目录为 `spectral_detail`。
 
+### 移动细节分块的起点
+
+`offset_detail` 使用同域 `spectral_detail` 的权重和三个尺度的混合系数。对主干输出和原图进行镜像填充，依次使用 (0,0)、(2,5)、(5,2)、(7,7) 四个起点来划分 8×8 区域。将四份细节变化裁回原图位置求均值，再扣除各通道整图平均变化。主干只运行一次。裁剪前保留的是整图通道均值，各个 8×8 区域的均值可能改变。
+
+在 CPU 节点运行 `python -u scene_queue.py --offset --cpu`。各域 `spectral_detail` 测试完成后单独计算本组指标。待五域测试和前序时延均就绪且 GPU 空闲后运行 `python -u scene_queue.py --offset`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

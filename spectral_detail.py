@@ -75,8 +75,11 @@ class SpectralDetail(RegionDiffusion):
 
     def bands(self, x):
         base = super().forward(x).clamp(0, 1)
-        raw = split(x)
         scene = context(self, describe(x), regions(x))
+        return base, self.changes(x, base, scene)
+
+    def changes(self, x, base, scene):
+        raw = split(x)
         weights = self.texture(inputs(x, moments(raw)), scene)
         changes = []
         for i, (band, original) in enumerate(zip(raw, split(base))):
@@ -86,11 +89,27 @@ class SpectralDetail(RegionDiffusion):
             pred = pred.reshape(len(x), 3*k*k, x.size(2)//8, x.size(3)//8)
             diff = F.pixel_shuffle(pred, k)-original
             changes.append(F.interpolate(diff, size=x.shape[-2:], mode='nearest'))
-        return base, changes
+        return changes
 
     def forward(self, x):
         base, changes = self.bands(x)
         return base+sum(s*v for s, v in zip(self.strength.unbind(), changes))
+
+
+class OffsetDetail(SpectralDetail):
+    """Average four texture transforms without recomputing the RGB backbone."""
+    def forward(self, x):
+        base = RegionDiffusion.forward(self, x).clamp(0, 1)
+        scene = context(self, describe(x), regions(x))
+        h, w = x.shape[-2:]
+        offsets = ((0, 0), (2, 5), (5, 2), (7, 7))
+        def stack(v):
+            return torch.cat([F.pad(v, (j, 8-j, i, 8-i), mode='reflect') for i, j in offsets])
+        changes = self.changes(stack(x), stack(base), scene.repeat(len(offsets), 1))
+        residual = sum(s*v for s, v in zip(self.strength.unbind(), changes))
+        edit = sum(v[:, :, i:i+h, j:j+w] for v, (i, j) in
+                   zip(residual.chunk(len(offsets)), offsets))/len(offsets)
+        return base+edit-edit.mean((2, 3), keepdim=True)
 
 
 def objective(model, features, condition, stats):

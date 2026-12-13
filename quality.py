@@ -111,6 +111,9 @@ def evaluate(folder, group, path):
     if folder.name == 'spectral_detail':
         from spectral_detail import SpectralDetail
         cls = SpectralDetail
+    if folder.name == 'offset_detail':
+        from spectral_detail import OffsetDetail
+        cls = OffsetDetail
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

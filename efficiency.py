@@ -82,6 +82,9 @@ def measure(mode, device):
     if mode == 'spectral_detail':
         from spectral_detail import SpectralDetail
         cls = SpectralDetail
+    if mode == 'offset_detail':
+        from spectral_detail import OffsetDetail
+        cls = OffsetDetail
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255
