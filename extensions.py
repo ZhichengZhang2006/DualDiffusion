@@ -33,6 +33,7 @@ MODELS = {
     'tide_path': ('tide', 'bridge_path', 'BridgePath'),
     'support_path': ('support', 'support_path', 'SupportPath'),
     'field_projection': ('field-projection', 'project_field', 'FieldProjection'),
+    'tangent_path': ('tangent', 'bridge_path', 'BridgePath'),
 }
 
 

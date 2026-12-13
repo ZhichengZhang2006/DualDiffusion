@@ -651,6 +651,12 @@ python -u scene_queue.py --field-projection --cpu
 python -u scene_queue.py --field-projection
 ```
 
+### 分区约束教师和 CLIP 的引导梯度
+
+`python -u reflow_queue.py --tangent` 使用各域 `tide_path` 的验证最优权重，在原始配对样本上继续优化。已有 `--tide` 队列运行时可追加 `--after-tide`，等待前序队列释放锁并完成五域测试后再使用空闲 GPU。CPU 端使用 `python -u scene_queue.py --tangent --cpu` 补测。
+
+训练时以 16×16 的 RGB 图块为单位，分别计算教师修正、CLIP 语义和配对重建损失相对于输出图像的梯度。对每个引导梯度去掉与配对梯度方向相反的分量，再把合成引导的范数限制在配对梯度范数的 40% 以内。扩散速度和条件预测仍直接监督内部特征。日志中的 `kd_conflict` 和 `clip_conflict` 分别表示该批次活跃图块中的负内积占比。此约束只作用于输出空间，实际参数更新仍会耦合不同区域。推理保留原有的两步扩散路径。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

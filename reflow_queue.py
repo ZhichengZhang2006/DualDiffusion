@@ -54,17 +54,20 @@ def ready_pass():
     return True
 
 
-def main(tide=False):
-    mode = 'tide_path' if tide else 'reflow_path'
-    args = ['train_reflow.py', '--tide'] if tide else ['train_reflow.py']
+def main(stage):
+    mode = stage+'_path'
+    parent = {'tide': 'reflow_path', 'tangent': 'tide_path'}.get(stage)
+    args = ['train_reflow.py']
+    if parent:
+        args.append('--'+stage)
     for domain in ['UIEB', 'EUVP-d', 'LSUI', 'UFO', 'EUVP-s']:
         if marker(domain, mode).exists():
             continue
-        if tide and not marker(domain, 'reflow_path').exists():
+        if parent and not marker(domain, parent).exists():
             return
         if (ROOT/'STOP').exists() or not idle():
             return
-        if tide and not ready_pass():
+        if parent and not ready_pass():
             return
         print(time.ctime(), domain, 'full training', flush=True)
         if not gpu_slot(args+[domain], domain+'/'+mode+'.log'):
@@ -73,7 +76,7 @@ def main(tide=False):
             return
         if not after_release():
             return
-    if tide and not ready_pass():
+    if parent and not ready_pass():
         return
     prior = tuple(MODELS)[:list(MODELS).index(mode)]
     if all((ROOT/'UIEB'/m/'latency.json').exists() for m in prior):
@@ -81,7 +84,24 @@ def main(tide=False):
 
 
 if __name__ == '__main__':
-    tide = '--tide' in sys.argv
-    with open(ROOT/('tide_queue.lock' if tide else 'reflow_queue.lock'), 'a') as lock:
+    import argparse
+    parser = argparse.ArgumentParser()
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument('--tide', action='store_true')
+    stages.add_argument('--tangent', action='store_true')
+    parser.add_argument('--after-tide', action='store_true')
+    flags = parser.parse_args()
+    stage = 'tangent' if flags.tangent else 'tide' if flags.tide else 'reflow'
+    if flags.after_tide and not flags.tangent:
+        parser.error('--after-tide requires --tangent')
+    with open(ROOT/(stage+'_queue.lock'), 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        main(tide)
+        if flags.after_tide:
+            print(time.ctime(), 'Waiting for tide queue release', flush=True)
+            with open(ROOT/'tide_queue.lock', 'a') as previous:
+                fcntl.flock(previous, fcntl.LOCK_SH)
+                if not all(marker(d, 'tide_path').exists() for d in DOMAINS):
+                    raise SystemExit('Tide incomplete, resume it first')
+                if not after_release():
+                    raise SystemExit('GPU busy or stopped')
+        main(stage)

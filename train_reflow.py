@@ -88,14 +88,18 @@ def prepare(root):
     return x, pairs, label, main, aux, confidence, delta, local['mask'].float().cuda()
 
 
-def train(root, tide=False):
+def train(root, tide=False, tangent=False):
     setup()
-    out = root/('tide_path' if tide else 'reflow_path')
+    out = root/('tangent_path' if tangent else 'tide_path' if tide else 'reflow_path')
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
         return
     steps = {'UIEB':1600, 'UFO':2000, 'LSUI':3600, 'EUVP-d':3200, 'EUVP-s':2400}[root.name]
     source_mode = 'reflow_path' if tide else 'bridge_path'
+    if tangent:
+        from tangent import project_guidance
+        source_mode = 'tide_path'
+        steps = {'UIEB':1000, 'UFO':1200, 'LSUI':2400, 'EUVP-d':1600, 'EUVP-s':1400}[root.name]
     parent = load(root/source_mode/'best.pt')
     model = TrainingModel().cuda()
     model.load_state_dict(parent['net'])
@@ -110,6 +114,8 @@ def train(root, tide=False):
         text = torch.load(str(root/'train.pt'), map_location='cpu', mmap=True)['text'].float().cuda()
     val = load(root/'val.pt')['images'].cuda()
     rates = [3.e-6, 1.e-5, 3.e-5] if tide else [8.e-6, 2.5e-5, 5.e-5]
+    if tangent:
+        rates = [2.e-6, 8.e-6, 2.e-5]
     groups = [[], [], []]
     for name, p in model.named_parameters():
         if name.startswith('level.'):
@@ -175,12 +181,18 @@ def train(root, tide=False):
         mse = (z-y).square().mean((1, 2, 3))
         structure = structure_loss(z, y)
         kd, _ = live_transfer(z[-2:], y[-2:], view(delta[j]), view(mask[j]), confidence[j])
-        loss = (loss_pair(z, y)+3.5*mse.mean()+.017*(mse+.0002).log().mean()
-                +.63*structure+.022*contrast_loss(z, y)+.18*kd+.02*velocity+.012*margin)
-        if tide:
-            loss = loss+.32*agreement+.22*structure
+        paired = (loss_pair(z, y)+3.5*mse.mean()+.017*(mse+.0002).log().mean()
+                  +.63*structure+.022*contrast_loss(z, y))
         if semantic:
             alignment = semantic_loss(encoder, z.clamp(0, 1), prompts if tide else pairs[ids])
+        if tangent:
+            guide, diagnostics = project_guidance(z, paired, .18*kd, .075*alignment if semantic else None)
+        else:
+            guide = .18*kd
+        loss = paired+guide+.02*velocity+.012*margin
+        if tide:
+            loss = loss+.32*agreement+.22*structure
+        if semantic and not tangent:
             loss = loss+.075*alignment
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), .65, error_if_nonfinite=True)
@@ -195,6 +207,8 @@ def train(root, tide=False):
                 row['clip'] = float(alignment.detach())
             if tide:
                 row['agreement'] = float(agreement.detach())
+            if tangent:
+                row.update({k: float(v) for k, v in diagnostics.items()})
             write(row, out/'progress.json')
             print(root.name, row, flush=True)
         if i%200 == 0 or i == steps or (ROOT/'STOP').exists():
@@ -218,9 +232,13 @@ def train(root, tide=False):
 
 if __name__ == '__main__':
     tide = '--tide' in sys.argv
-    with open(ROOT/('train_tide.lock' if tide else 'train_reflow.lock'), 'a') as guard:
+    tangent = '--tangent' in sys.argv
+    if tangent and tide:
+        raise SystemExit('Choose one training mode')
+    mode = 'tangent' if tangent else 'tide' if tide else 'reflow'
+    with open(ROOT/('train_'+mode+'.lock'), 'a') as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for domain in (d for d in sys.argv[1:] if d != '--tide'):
+        for domain in (d for d in sys.argv[1:] if d not in ('--tide', '--tangent')):
             if (ROOT/'STOP').exists():
                 break
-            train(ROOT/domain, tide)
+            train(ROOT/domain, tide, tangent)
