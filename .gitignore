@@ -125,3 +125,5 @@
 !train_current.py
 !slope_path.py
 !train_slope.py
+!choice_path.py
+!train_choice.py
