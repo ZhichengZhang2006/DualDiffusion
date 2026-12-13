@@ -637,6 +637,20 @@ python -u scene_queue.py --support --cpu
 python -u scene_queue.py --support
 ```
 
+### 由整图误差拟合区域扩散修正
+
+`field_projection` 以 `response_path` 为起点，直接复用 `bridge_fit` 保存的两步去噪结果和误差统计。对每个区域，用去除全图均值的三通道位移、三通道对数增益和三个预测 CLIP 文本边际构造特征。一个 1×1 卷积同时预测每通道的位移修正与线性增益修正。其 60 个参数用训练集上的加权最小二乘求解。
+
+具体地，对区域内的像素，令 e 为原输出减参考图，t 为初步恢复图减上采样后的局部均值。若增加位移 a 和增益 b，则近似残差为 e + a + bt。求解时保留平方误差中的交叉项，按原图像误差加权并加入岭正则化。用验证集选择更新幅度，随后在完整输出上选择对比度、亮度纹理及色差的恢复强度。近似误差没有覆盖裁剪和后续非线性解码，最终报告取完整模型的独立测试结果。
+
+使用同一域的 `gradient_path` 中由训练参考图估计的梯度分布。前两条命令可在 CPU 节点并行运行，最后一条用于补测空闲 GPU 上的推理时延。
+
+```bash
+python -u train_field_projection.py UIEB EUVP-d LSUI UFO EUVP-s
+python -u scene_queue.py --field-projection --cpu
+python -u scene_queue.py --field-projection
+```
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。

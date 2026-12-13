@@ -15,7 +15,9 @@ def describe_tiles(x):
     corr = (rgb*rgb.roll(1, 2)).mean(1)
     colour = z-z.mean(2, keepdim=True)
     saturation = colour.abs().mean(1)
-    tails = x.sort(1).values[:, [1, 6, 16, 31, 47, 57, 62]].flatten(1)
+    # Use tensor views to keep fixed rank selection device-local in CUDA graphs.
+    ordered = x.sort(1).values
+    tails = torch.cat([ordered[:, k] for k in (1, 6, 16, 31, 47, 57, 62)], 1)
     shape = rgb.pow(3).mean(1)
     return torch.cat([mu, sd, corr, saturation, tails, shape], 1)
 

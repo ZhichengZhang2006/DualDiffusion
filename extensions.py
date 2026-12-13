@@ -32,6 +32,7 @@ MODELS = {
     'relief_path': ('relief', 'relief_path', 'ReliefPath'),
     'tide_path': ('tide', 'bridge_path', 'BridgePath'),
     'support_path': ('support', 'support_path', 'SupportPath'),
+    'field_projection': ('field-projection', 'project_field', 'FieldProjection'),
 }
 
 
