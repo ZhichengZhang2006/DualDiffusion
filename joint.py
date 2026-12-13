@@ -49,11 +49,14 @@ def live_transfer(z, y, delta, support, confidence):
     return (dist*weight).sum() / support.sum().clamp_min(1), weight.mean()
 
 
-def train(domain, steps, tone=False, field=False):
+def train(domain, steps, tone=False, field=False, grid=False):
     setup()
     root = ROOT/domain
+    field = field or grid
     tone = tone or field
     mode = 'field_clip' if field else ('tone_joint' if tone else 'joint')
+    if grid:
+        mode = 'grid_clip'
     out = root/mode
     out.mkdir(exist_ok=True)
     if (out/'test.json').exists():
@@ -62,6 +65,8 @@ def train(domain, steps, tone=False, field=False):
         from tone_joint import build, frequency_loss
         if field:
             from field_clip import build, margins
+        if grid:
+            from grid_clip import build, contrast_loss, shift_main
         model, parent_step = build(root)
         descriptor = load(root/'train_palette.pt')[0].cuda()
     else:
@@ -108,8 +113,11 @@ def train(domain, steps, tone=False, field=False):
         rates = [.000025, .00006, .00006, .0007]
         if field:
             groups.append(dict(params=[v for name, v in model.named_parameters()
-                                       if v.requires_grad and not name.startswith(('base.', *inherited))]))
+                                       if v.requires_grad and not name.startswith(('base.', 'grid.', *inherited))]))
             rates = [.000016, .00004, .00004, .00010, .0006]
+            if grid:
+                groups.append(dict(params=model.grid.parameters()))
+                rates = [.000018, .00004, .00004, .00009, .00014, .0008]
     opt = torch.optim.AdamW(groups, weight_decay=.0001)
     cfg = dict(domain=domain, mode=mode, steps=steps, seed=SEED, batch=8,
                rates=rates, parent_step=parent_step, clip_every=4)
@@ -143,7 +151,10 @@ def train(domain, steps, tone=False, field=False):
             group['lr'] = lr*scale
         opt.zero_grad(set_to_none=True)
         if field:
-            z, diffusion, margin = model(x, descriptor[ids], y, changes[ids])
+            features = descriptor[ids]
+            if grid and not semantic:
+                x, y, features = shift_main(x, y, features)
+            z, diffusion, margin = model(x, features, y, changes[ids])
         else:
             z = model(x, descriptor[ids]) if tone else model(x)
         mse = (z-y).square().mean((1, 2, 3))
@@ -156,6 +167,8 @@ def train(domain, steps, tone=False, field=False):
             loss = loss+.12*structure+frequency_loss(z, y)
         if field:
             loss = loss+.025*diffusion+.01*margin+.15*structure
+        if grid:
+            loss = loss+.025*contrast_loss(z, y)+2*mse.mean()
         if semantic:
             alignment = semantic_loss(encoder, z.clamp(0, 1), pairs[ids])
             loss = loss+.08*alignment
@@ -198,5 +211,6 @@ if __name__ == '__main__':
     parser.add_argument('--steps', type=int, default=3200)
     parser.add_argument('--tone', action='store_true')
     parser.add_argument('--field', action='store_true')
+    parser.add_argument('--grid', action='store_true')
     args = parser.parse_args()
-    train(args.domain, args.steps, args.tone, args.field)
+    train(args.domain, args.steps, args.tone, args.field, args.grid)

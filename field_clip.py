@@ -55,13 +55,16 @@ class FieldClip(ToneJoint):
         z = h+self.inject(state)
         return self.velocity(z*(1+scale.tanh()[:, :, None, None])+bias[:, :, None, None])
 
+    def refine_field(self, image, rank, features, field, condition):
+        return image
+
     def forward(self, x, descriptor=None, target=None, clip_change=None):
         s = super().forward(x, descriptor).clamp(0, 1)
         xm, xs = statistics(x)
         sm, ss = statistics(s)
         cross = (reduce8(x*s)-xm*sm)/(xs*ss)
-        h = self.field(torch.cat([xm-.5, sm-.5, xs*5, ss*5, cross,
-                                  reduce8(coordinates(x))-.5], 1))
+        rank = coordinates(x)
+        h = self.field(torch.cat([xm-.5, sm-.5, xs*5, ss*5, cross, reduce8(rank)-.5], 1))
         sd, avg = torch.std_mean(h, dim=(2, 3), unbiased=False)
         condition = self.margin(torch.cat([avg, sd], 1))
         # Two deterministic DDIM rotations, from the noise mean at t=1.
@@ -76,6 +79,7 @@ class FieldClip(ToneJoint):
             return F.interpolate(v, size=s.shape[-2:], mode='bilinear', align_corners=False)
         output = s+full(.05*shift.clamp(-3, 3))+(s-full(sm))*full(
             (.25*log_gain.clamp(-2, 2)).expm1())
+        output = self.refine_field(output, rank, h, clean, condition)
         if target is None:
             return output
 
