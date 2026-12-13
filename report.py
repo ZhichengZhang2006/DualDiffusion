@@ -22,7 +22,7 @@ def render():
                 'palette', 'palette_rgb', 'palette_rank', 'spatial_rank', 'spatial_rgb',
                 'preserve_rank', 'preserve_rgb', 'texture_rank', 'texture_rgb', 'texture_views',
                 'moment_clip', 'moment_plain', 'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
-                'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views')
+                'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views', 'region_diff')
     extra = [(d, m, []) for d in DOMAINS for m in variants]
     for d, m, _ in list(jobs()) + extra:
         if m in ('targets', 'local_targets'):
@@ -30,6 +30,8 @@ def render():
         root = ROOT/d/m
         v = read(root/'test.json')
         p = read(root/'progress.json')
+        if m == 'region_diff' and not p:
+            p = read(ROOT/d/'region_fit/progress.json')
         if not p:
             continue
         if v and v['hw'] == [256, 256]:
@@ -91,7 +93,7 @@ def render():
                          f'SSIM {diff[1]:+.6f}，MSE {diff[2]:+.3f}。')
     lines += ['', '未列出的对照尚无成绩。', '']
     curves = []
-    for d, mode in ((d, m) for d in DOMAINS for m in ('transport_clip', 'scene_clip')):
+    for d, mode in ((d, m) for d in DOMAINS for m in ('transport_clip', 'scene_clip', 'region_diff')):
         folder = ROOT/d/mode
         val = read(folder/'validation.json')
         if not val:
@@ -106,13 +108,13 @@ def render():
                 and test['hw'] == parent['hw'] == [256, 256] and test['n'] == parent['n']):
             delta = [f"{test[k]-parent[k]:+.6f}" for k in ('psnr', 'ssim', 'mse')]
         values = [f"{parts[k]:.3f}" for k in ('channel_mean', 'spatial', 'detail')]
-        strength = blend['spatial' if mode == 'scene_clip' else 'curve']
+        strength = blend['curve' if mode == 'transport_clip' else 'spatial']
         curves.append('| ' + ' | '.join([d, mode, *values, f"{blend['shift']:.2f}",
                                           f"{strength:.2f}", *delta])+' |')
     if curves:
         lines += ['## 整图颜色与区域修正的误差分析', '',
                   '前三项是校正前 scale_adapt 在验证集上的 MSE 分量。两个强度由验证集选择。'
-                  '第二个强度对应 transport_clip 的亮度曲线或 scene_clip 的空间修正。'
+                  '第二个强度对应 transport_clip 的亮度曲线或 scene_clip、region_diff 的空间修正。'
                   '后三项是各自相对 scale_adapt 的独立测试差值，MSE 降低表示改善。', '',
                   '| 训练域 | 方案 | 通道均值 | 区域 | 块内细节 | 偏移强度 | 曲线或空间强度 | ΔPSNR | ΔSSIM | ΔMSE |',
                   '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|', *curves, '']

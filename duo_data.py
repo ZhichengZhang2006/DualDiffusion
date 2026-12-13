@@ -102,6 +102,9 @@ def export(mode, domain, device):
         cls = SceneClip
     if mode == 'scene_views':
         cls = SceneViews
+    if mode == 'region_diff':
+        from region_diffusion import RegionDiffusion
+        cls = RegionDiffusion
     model = cls().eval().to(device)
     if device == 'cpu':
         model.to(memory_format=torch.channels_last)
@@ -149,7 +152,8 @@ if __name__ == '__main__':
     p.add_argument('--mode', choices=['joint', 'bands', 'views', 'anchor_clip', 'anchor_all',
                                       'anchor_single', 'anchor_rank', 'palette', 'palette_rank', 'texture_rank',
                                       'tone_joint', 'field_clip', 'grid_clip', 'grid_anchor',
-                                      'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views'])
+                                      'scale_clip', 'scale_adapt', 'transport_clip', 'scene_clip', 'scene_views',
+                                      'region_diff'])
     p.add_argument('--domain', default='UIEB')
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     args = p.parse_args()

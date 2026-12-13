@@ -48,3 +48,4 @@
 !scene_clip.py
 !train_scene.py
 !scene_queue.py
+!region_diffusion.py

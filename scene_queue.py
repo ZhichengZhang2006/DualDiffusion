@@ -7,11 +7,17 @@ from finish import finish, run
 from queue_jobs import ROOT, DOMAINS, marker
 
 VIEWS = '--views' in sys.argv
+REGION = '--region' in sys.argv
+if VIEWS and REGION:
+    raise SystemExit('Choose one variant per queue')
 MODE = 'scene_views' if VIEWS else 'scene_clip'
 PREFIX = 'scene_views' if VIEWS else 'scene'
 PARENTS = ('scale_clip', 'scale_adapt', 'transport_clip')
 if VIEWS:
     PARENTS += ('scene_clip',)
+if REGION:
+    MODE, PREFIX = 'region_diff', 'region'
+    PARENTS += ('scene_clip', 'scene_views')
 TAGS = (('UIEB', 'CH60'), ('UIEB', 'U45'), ('LSUI', 'sift'),
         ('EUVP-s', 'extra'), ('EUVP-d', 'extra'))
 
@@ -45,10 +51,12 @@ def cpu():
                 continue
             if marker(d, MODE).exists() or not marker(d, 'scale_adapt').exists():
                 continue
-            if not (ROOT/d/'scene_fit/complete.json').exists():
+            if not (ROOT/d/(PREFIX+'_fit')/'complete.json').exists():
                 continue
-            # train_scene owns the per-domain lock until the test marker exists.
-            run(['train_scene.py', d], d+'/scene_clip.log')
+            args = ['train_scene.py', d]
+            if REGION:
+                args.append('--region')
+            run(args, d+'/'+MODE+'.log')
         if marker('UIEB', MODE).exists() and not (ROOT/'UIEB'/MODE/'resources.json').exists():
             run(['efficiency.py', MODE], PREFIX+'_quality.log')
         if any(marker(d, MODE).exists() and not (ROOT/d/MODE/(tag+'.json')).exists()

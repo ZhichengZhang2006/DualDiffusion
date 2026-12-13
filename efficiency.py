@@ -61,6 +61,9 @@ def measure(mode, device):
         cls = SceneClip
     if mode == 'scene_views':
         cls = SceneViews
+    if mode == 'region_diff':
+        from region_diffusion import RegionDiffusion
+        cls = RegionDiffusion
     net = cls().eval().to(device)
     net.load_state_dict(ckpt['net'])
     images = load(ROOT/'UIEB/test.pt')['images'][:41, 0].contiguous().to(device).float()/255

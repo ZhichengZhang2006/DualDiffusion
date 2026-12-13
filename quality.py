@@ -90,6 +90,9 @@ def evaluate(folder, group, path):
         cls = SceneClip
     if folder.name == 'scene_views':
         cls = SceneViews
+    if folder.name == 'region_diff':
+        from region_diffusion import RegionDiffusion
+        cls = RegionDiffusion
     model = cls().eval().to(memory_format=torch.channels_last)
     ckpt = load(folder/'best.pt')
     model.load_state_dict(ckpt['net'])

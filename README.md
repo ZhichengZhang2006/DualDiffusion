@@ -235,6 +235,14 @@ python -u evaluate_moments.py LSUI UIEB UFO EUVP-d EUVP-s
 
 在共享 CPU 节点运行 `python -u scene_queue.py --views --cpu`，按域等候 `scene_clip` 并独立测试。在其余组的时延和本组五域测试完成、主节点 GPU 空闲后运行 `python -u scene_queue.py --views`。统计一套参数和四次增强计算，单张输入的耗时包含四个方向。该组同时改变方向平均和细节补偿，无法单独推断各自贡献。
 
+### 用配对 CLIP 差向量引导区域颜色扩散
+
+`region_diff` 在同域 `scale_adapt` 上使用独立训练的区域扩散头。它读取与 `scene_clip` 相同的原图统计，不读取该分支的预测或权重。用训练参考图与原图的 CLIP 嵌入之差拟合八个主方向，并用标准化的投影监督条件向量。测试时用原图统计预测这个向量。
+
+在 8×8 网格上计算参考图减原图的 RGB 均值差。将整图分量除以 0.15，将零均值空间分量除以 0.06，相加后作为扩散目标。速度网络在随机噪声角度下学习去噪，同时从零状态执行两步确定性旋转，用还原的颜色均值和区域偏移计算重建损失。反向过程共享参数。用验证集分别确定整图与空间修正强度。该实验同时改变了去噪结构、CLIP 监督和训练批量，不能单独归因于其中某一项。
+
+在共享 CPU 节点分别运行 `python -u train_scene.py --region UIEB LSUI UFO EUVP-d EUVP-s` 和 `python -u scene_queue.py --region --cpu`。前者按域训练 5,600 步并测试已有主干的域，后者接续未就绪域的测试及补充指标。两者共享每个域的文件锁，断点存放在 `region_fit`，独立测试结果存放在 `region_diff`。待五域测试和前面各组时延齐备、GPU 空闲后运行 `python -u scene_queue.py --region`。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
