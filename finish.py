@@ -31,7 +31,23 @@ def gpu_slot(args, log):
             return False
         if not idle() or (ROOT/'STOP').exists():
             return False
-        run(args, log, True, lock)
+        path = ROOT/log
+        offset = path.stat().st_size if path.exists() else 0
+        try:
+            run(args, log, True, lock)
+        except subprocess.CalledProcessError:
+            # On shared virtual GPUs an external job can acquire the driver
+            # address after idle() and before CUDA initialization. Only defer
+            # this specific failure of a latency measurement.
+            if args[0] != 'efficiency.py':
+                raise
+            with open(path, 'rb') as stream:
+                stream.seek(offset)
+                failure = stream.read()
+            if b'bind: Address already in use' not in failure or b'cudaGetDeviceCount' not in failure:
+                raise
+            print(time.ctime(), args[1], 'driver busy during timing, waiting for GPU', flush=True)
+            return False
     return True
 
 
