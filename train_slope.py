@@ -100,7 +100,7 @@ def distill(root, net, out):
 
 def train(domain):
     import torch
-    from fit import load, write, measure, setup, SEED
+    from fit import load, write, measure_final, setup, SEED
     from image_features import shared_features
     from pairs import save
     from slope_path import SlopePath
@@ -141,7 +141,7 @@ def train(domain):
         print(domain, 'selected', chosen['step'], row, flush=True)
     ck = load(out/'best.pt')
     net.load_state_dict(ck['net'])
-    result = dict(step=ck['step'], **measure(net.cuda(), load(root/'test.pt')['images']))
+    result = measure_final(net.cuda(), load(root/'test.pt')['images'], out, ck['step'])
     write(result, out/'test.json')
     print(domain, 'test', result, flush=True)
 

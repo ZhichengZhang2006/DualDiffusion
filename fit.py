@@ -6,6 +6,8 @@ import math
 import time
 import random
 import fcntl
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -46,20 +48,36 @@ def loss_pair(z, y):
 
 
 @torch.no_grad()
-def measure(net, ds):
+def measure(net, ds, predictions=None):
     rows = []
     device = next(net.parameters()).device
     for batch in ds.split(8):
         x, y = batch.to(device).float().div_(255).unbind(1)
         z = net(x).clamp(0, 1)
         mse = (z-y).square().mean((1, 2, 3))
-        for err, ref, pred in zip(mse.tolist(), y.movedim(1, -1).cpu().numpy(),
-                                  z.movedim(1, -1).cpu().numpy()):
+        rgb = z.movedim(1, -1).cpu().numpy()
+        if predictions is not None:
+            np.ascontiguousarray(rgb, dtype=np.float32).tofile(predictions)
+        for err, ref, pred in zip(mse.tolist(), y.movedim(1, -1).cpu().numpy(), rgb):
             rows.append([-10*math.log10(max(err, 1.e-12)),
                          structural_similarity(ref, pred, channel_axis=2, data_range=1, win_size=5),
                          err*65025])
     p, s, m = np.mean(rows, axis=0)
     return dict(n=len(rows), hw=[256, 256], psnr=p, ssim=s, mse=m)
+
+
+def measure_final(net, ds, folder, step):
+    """Hand the very same EUVP predictions to the CPU quality worker."""
+    if folder.parent.name not in ('EUVP-d', 'EUVP-s'):
+        return dict(step=step, **measure(net, ds))
+    # A unique file is published only through the final atomic test.json.
+    # No validation, training, or other candidate consumes these predictions.
+    with tempfile.NamedTemporaryFile(dir=folder, prefix='quality_', suffix='.f32',
+                                     delete=False) as stream:
+        scores = measure(net, ds, predictions=stream)
+        name = Path(stream.name).name
+    return dict(step=step, quality_cache=name, prediction_device=next(net.parameters()).device.type,
+                **scores)
 
 
 def fit(domain, mode, device='cuda'):

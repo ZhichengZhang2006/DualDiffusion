@@ -11,7 +11,7 @@ from torch.nn import functional as F
 
 from bridge_path import BridgePath
 from field_clip import margins, statistics
-from fit import SEED, load, loss_pair, measure, setup, write
+from fit import SEED, load, loss_pair, measure_final, setup, write
 from grid_clip import contrast_loss
 from joint import live_transfer, semantic_loss, structure_loss
 from net import Student
@@ -225,7 +225,7 @@ def train(root, tide=False, tangent=False):
                 return
     ck = load(out/'best.pt')
     ema.load_state_dict(ck['net'])
-    result = dict(step=ck['step'], **measure(ema, load(root/'test.pt')['images']))
+    result = measure_final(ema, load(root/'test.pt')['images'], out, ck['step'])
     write(result, out/'test.json')
     print(root.name, 'test', result, flush=True)
 

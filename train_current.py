@@ -5,7 +5,7 @@ import time
 
 import torch
 from current_path import CurrentPath
-from fit import SEED, load, measure, setup, write
+from fit import SEED, load, measure_final, setup, write
 from image_features import shared_features
 from pairs import ROOT, save
 from train_gradient import moments
@@ -78,7 +78,7 @@ def train(root):
         print(root.name, 'selected', row, flush=True)
     state = load(out/'best.pt')
     net.load_state_dict(state['net'])
-    result = dict(step=state['step'], **measure(net, load(root/'test.pt')['images']))
+    result = measure_final(net, load(root/'test.pt')['images'], out, state['step'])
     write(result, out/'test.json')
     print(root.name, 'test', result, flush=True)
 

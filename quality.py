@@ -56,9 +56,38 @@ def ranker():
     return net.cpu().eval()
 
 
+def cached_extra(folder, path, getUIQM, getUCIQE):
+    import json
+    record = json.loads((folder/'test.json').read_text())
+    name = record.get('quality_cache')
+    if (not name or Path(name).name != name or not name.startswith('quality_')
+            or not name.endswith('.f32') or record['hw'] != [256, 256]):
+        return False
+    cache = folder/name
+    shape = (record['n'], 256, 256, 3)
+    if not cache.is_file() or cache.stat().st_size != 4*np.prod(shape):
+        return False
+    rgb = np.memmap(cache, dtype=np.float32, mode='c', shape=shape)
+    values = []
+    for i in range(len(rgb)):
+        sample = rgb[i:i+1]
+        values.append([getUIQM(sample), getUCIQE(sample)])
+    del sample, rgb
+    q, c = np.mean(values, axis=0)
+    row = dict(hw=record['hw'], domain=folder.parent.name, mode=folder.name,
+               step=record['step'], n=record['n'], uiqm=float(q), uciqe=float(c),
+               source='paired_forward', device=record['prediction_device'])
+    write(row, path)
+    print('extra', row, flush=True)
+    cache.unlink(missing_ok=True)
+    return True
+
+
 @torch.inference_mode()
 def evaluate(folder, group, path):
     from utils.metrics import Evaluator, getUIQM, getUCIQE
+    if group == 'extra' and cached_extra(folder, path, getUIQM, getUCIQE):
+        return
     cls = ColourStudent if folder.name in ('colour', 'colour_pair') else Student
     if folder.name in ('bands', 'joint'):
         cls = BandStudent

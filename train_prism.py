@@ -10,7 +10,7 @@ from reflow_queue import after_release, ready_pass
 
 def train(domain):
     import torch
-    from fit import SEED, setup, load, write, measure
+    from fit import SEED, setup, load, write, measure_final
     from pairs import save
     from prism_path import PrismPath
     from train_gradient import fit
@@ -42,7 +42,7 @@ def train(domain):
         print(domain, 'selected', stats, flush=True)
     state = load(out/'best.pt')
     model.load_state_dict(state['net'])
-    result = dict(step=state['step'], **measure(model.cuda(), load(root/'test.pt')['images']))
+    result = measure_final(model.cuda(), load(root/'test.pt')['images'], out, state['step'])
     write(result, out/'test.json')
     print(domain, 'test', result, flush=True)
 
