@@ -47,22 +47,22 @@ def train(domain):
     print(domain, 'test', result, flush=True)
 
 
-def queue():
-    print(time.ctime(), 'Waiting for tangent queue release', flush=True)
-    with open(ROOT/'tangent_queue.lock', 'a') as previous:
+def queue(stage='prism', predecessor='tangent'):
+    print(time.ctime(), 'Waiting for', predecessor, 'queue release', flush=True)
+    with open(ROOT/(predecessor+'_queue.lock'), 'a') as previous:
         fcntl.flock(previous, fcntl.LOCK_SH)
-        if not all(marker(d, 'tangent_path').exists() for d in DOMAINS):
-            raise SystemExit('Tangent incomplete, resume it first')
+        if not all(marker(d, predecessor+'_path').exists() for d in DOMAINS):
+            raise SystemExit(predecessor+' incomplete, resume it first')
     if not after_release():
         return
     for domain in ['UIEB', 'EUVP-d', 'LSUI', 'UFO', 'EUVP-s']:
-        if marker(domain, 'prism_path').exists():
+        if marker(domain, stage+'_path').exists():
             continue
         if (ROOT/'STOP').exists() or not idle() or not ready_pass():
             return
-        if not gpu_slot(['train_prism.py', domain], domain+'/prism_path.log'):
+        if not gpu_slot(['train_'+stage+'.py', domain], domain+'/'+stage+'_path.log'):
             return
-        if not marker(domain, 'prism_path').exists() or not after_release():
+        if not marker(domain, stage+'_path').exists() or not after_release():
             return
     ready_pass()
 

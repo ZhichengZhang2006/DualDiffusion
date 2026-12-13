@@ -39,8 +39,11 @@ class CurrentPath(FlowPrior):
     def activation(self, severity):
         return .003+.997*torch.sigmoid(10*(severity-self.transition))
 
+    def restored(self, x):
+        return ResponsePath.forward(self, x)
+
     def fields(self, x):
-        base = ResponsePath.forward(self, x).clamp(0, 1)
+        base = self.restored(x).clamp(0, 1)
         parts = decompose(base)
         lo, mid, hi, chroma = parts
         # Keep detail aligned with observed luminance, reducing amplification

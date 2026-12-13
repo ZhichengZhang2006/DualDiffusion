@@ -36,6 +36,7 @@ MODELS = {
     'tangent_path': ('tangent', 'bridge_path', 'BridgePath'),
     'prism_path': ('prism', 'prism_path', 'PrismPath'),
     'current_path': ('current', 'current_path', 'CurrentPath'),
+    'slope_path': ('slope', 'slope_path', 'SlopePath'),
 }
 
 

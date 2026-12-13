@@ -116,7 +116,7 @@ def measure(mode, device):
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.allow_tf32 = False
         torch.backends.cuda.matmul.allow_tf32 = False
-        if mode == 'current_path':
+        if mode in ('current_path', 'slope_path'):
             try:
                 net = net.deploy(images[1:2])
                 row['runtime'] = 'torchscript_fixed_shape'

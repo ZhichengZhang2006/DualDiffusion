@@ -674,6 +674,14 @@ python -u train_current.py UIEB EUVP-d LSUI UFO EUVP-s
 python -u scene_queue.py --current --cpu
 ```
 
+### 用 CLIP 语义近邻约束压缩后的颜色响应
+
+`slope_path` 从各域 `lean_path` 恢复低秩颜色控制网络，使用同域 `bounded_path` 的三组全局控制输出作为蒸馏目标。按训练参考图的 CLIP 余弦相似度选出每张图的八个近邻。给定一对近邻，在 RGB 特征和颜色描述空间的连线上取两个内部点。训练同时约束控制输出、两端的输出差和内部两点的差商。验证集的控制输出误差选择权重，保留第 0 步。
+
+推理沿用原有的区域扩散头和局部恢复网络，接入 `current_path` 的选择性对比度恢复。推理不检索近邻。该候选同时改变了蒸馏目标与推理结构，整套结果不能单独证明差商损失的贡献。
+
+`python -u train_slope.py` 在 `prism_path` 释放 GPU 后运行，两个模型之间只有调度顺序依赖。`python -u scene_queue.py --slope --cpu` 负责其余评价。
+
 ### 虚拟 GPU 交接
 
 有些虚拟 GPU 环境中的 CPU 训练进程也可能持有驱动通信地址。当队列遇到地址冲突、CUDA 初始化失败且设备空闲时，向本项目中持有训练锁的 CPU 任务写入 gpu.request。每个任务在下一步保存优化器和随机状态后退出，GPU 按队列顺序接续。其他初始化错误保留原有的报错路径。
